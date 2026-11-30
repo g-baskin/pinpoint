@@ -9,7 +9,13 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ### Changed
 
-- Pinpoint is now under the MIT License instead of Apache 2.0. It stays free, with no account and no subscription. If you redistribute it or build on it, keep the copyright and licence notice.
+- Pinpoint is now under the GNU AGPL-3.0 instead of Apache 2.0. It stays free, with no account and no subscription. You can build on it; if you distribute your changes or run them as a network service, you share their source under the same licence.
+
+### Fixed
+
+- Opening a capture whose files are missing or unreadable, or a recording whose video is gone, now says so in the library instead of doing nothing (Mac).
+- Long messages in the library's status line can be read in full by pointing at them.
+- The library shows a spinner while a recording handoff is being prepared.
 
 ## [0.4.0] - 2026-11-30
 

@@ -119,6 +119,6 @@ Don't change the bundle id or switch `scripts/release.sh` to per-build signing: 
 
 ## License
 
-Copyright 2026 AutomationGod. Free and open source under the [MIT License](LICENSE): use it, change it and share it, including commercially. If you redistribute Pinpoint or build on it, keep the copyright and licence notice. Anything you contribute is accepted under the same licence. Third-party components are credited in [`NOTICE`](NOTICE).
+Copyright 2026 AutomationGod. Free and open source under the [GNU AGPL-3.0](LICENSE): you can use it, change it and build on it, and if you distribute your changes or run them as a network service, you share their source under the same licence. Keep the copyright and licence notices. Anything you contribute is accepted under the same licence. Third-party components are credited in [`NOTICE`](NOTICE).
 
 Pinpoint is built from scratch on public Apple frameworks and contains no third-party screenshot-app code or assets.

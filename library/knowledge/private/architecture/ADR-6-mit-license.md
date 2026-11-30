@@ -1,6 +1,6 @@
 # ADR-6 MIT License
 
-Status: accepted (2026-11-30)
+Status: superseded by [ADR-7](ADR-7-agpl-license.md) (2026-11-30)
 
 **Decision:** Pinpoint goes back to the MIT License (`LICENSE`, copyright AutomationGod). This supersedes [ADR-4](ADR-4-apache-license.md). `NOTICE` stays, but now only credits the third-party components bundled in the Windows build (NAudio, Vortice.Windows, SharpGen.Runtime, Whisper.net/whisper.cpp) and states the MIT licence.
 

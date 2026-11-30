@@ -7,4 +7,5 @@ Short records of choices that are hard to undo. Add a new numbered file (`ADR-<n
 - [ADR-3 ChatGPT sign-in registers the app as "Pinpoint"](ADR-3-chatgpt-app-registration-name.md)
 - [ADR-4 Apache License 2.0](ADR-4-apache-license.md) (superseded by ADR-6)
 - [ADR-5 Only main and dev branches](ADR-5-main-and-dev-branches.md)
-- [ADR-6 MIT License](ADR-6-mit-license.md)
+- [ADR-6 MIT License](ADR-6-mit-license.md) (superseded by ADR-7)
+- [ADR-7 GNU Affero General Public License v3.0](ADR-7-agpl-license.md)
