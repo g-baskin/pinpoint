@@ -11,6 +11,10 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 - **Windows version (not released yet).** The `windows/` folder holds Pinpoint for Windows (C# / .NET 8), with the same features as the macOS app. It captures an area, window, panel, full screen, all screens or a scrolling area (Ctrl+Shift+1 to 5). Captures open in the editor, with every markup tool, typed or spoken notes, the AI assistant and handoff. The library has search, auto-naming and guides, and Settings covers every AI provider, including Sign in with ChatGPT. It hasn't been tested on Windows yet, and there's no download.
 
+## [0.2.4] - 2026-11-30
+
+Small security fix for exported guides: a link written by the AI can no longer hide a script behind invisible characters. Download `Pinpoint-0.2.4.zip` from the release page and install it over 0.2.3; your permission, settings, keys and captures carry over.
+
 ### Fixed
 
 - **Guide links are safer.** A guide link written by the AI could hide a script link behind invisible control characters and run it when the exported guide was opened in a browser. Those characters are now removed, so only web, email and relative links work.
@@ -113,7 +117,8 @@ The first public release of Pinpoint: a native macOS screenshot and markup app w
 - ChatGPT sign-in no longer shares state unsafely between threads while it waits for the browser callback or refreshes a token.
 - Reading microphone names for built-in dictation no longer passes an unsafe pointer to CoreAudio.
 
-[Unreleased]: https://github.com/g-baskin/pinpoint/compare/v0.2.3...dev
+[Unreleased]: https://github.com/g-baskin/pinpoint/compare/v0.2.4...dev
+[0.2.4]: https://github.com/g-baskin/pinpoint/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/g-baskin/pinpoint/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/g-baskin/pinpoint/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/g-baskin/pinpoint/compare/v0.2.0...v0.2.1
