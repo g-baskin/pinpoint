@@ -7,6 +7,10 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-30
+
+Pinpoint is now licensed under the GNU AGPL-3.0: it stays free, with no account and no subscription, and anyone can build on it as long as changed versions they share or run as a service stay open under the same licence. The library also gets clearer: opening a capture whose files are missing now says so, long status messages can be read in full, and a spinner shows while a recording handoff is prepared. Download `Pinpoint-0.4.1.zip` and install it over 0.4.0; your permission, settings, keys and captures carry over. The Windows preview is `Pinpoint-Windows-0.4.1-x64.zip` or `-arm64.zip`, and it still hasn't been tested on Windows.
+
 ### Changed
 
 - Pinpoint is now under the GNU AGPL-3.0 instead of Apache 2.0. It stays free, with no account and no subscription. You can build on it; if you distribute your changes or run them as a network service, you share their source under the same licence.
@@ -169,7 +173,8 @@ The first public release of Pinpoint: a native macOS screenshot and markup app w
 - ChatGPT sign-in no longer shares state unsafely between threads while it waits for the browser callback or refreshes a token.
 - Reading microphone names for built-in dictation no longer passes an unsafe pointer to CoreAudio.
 
-[Unreleased]: https://github.com/g-baskin/pinpoint/compare/v0.4.0...dev
+[Unreleased]: https://github.com/g-baskin/pinpoint/compare/v0.4.1...dev
+[0.4.1]: https://github.com/g-baskin/pinpoint/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/g-baskin/pinpoint/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/g-baskin/pinpoint/compare/v0.2.4...v0.3.0
 [0.2.4]: https://github.com/g-baskin/pinpoint/compare/v0.2.3...v0.2.4
