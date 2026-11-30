@@ -25,7 +25,7 @@ internal sealed class SettingsWindow : Window
         var p = new StackPanel { Margin = new Thickness(16) };
         p.Children.Add(Group("AI provider", _provider));
         p.Children.Add(Group("After each capture", AfterCapture()));
-        p.Children.Add(Group("Notes", NotesSection()));
+        p.Children.Add(Group("Voice notes", NotesSection()));
         p.Children.Add(Group("Displays", Displays()));
         p.Children.Add(Group("Shortcuts", Shortcuts()));
         p.Children.Add(Group("Library", LibrarySection()));
@@ -292,7 +292,15 @@ internal sealed class SettingsWindow : Window
     {
         var p = new StackPanel();
         p.Children.Add(Check("After drawing an arrow or shape, ask “Add more context?”", _s.AskForContext, v => _s.AskForContext = v));
-        p.Children.Add(Hint("Press M for the Note pin tool. Notes are numbered on the image and included when you copy for an AI agent."));
+        var sources = new[] { ("auto", "Auto: use my dictation app if it's running"), ("builtin", "Always Pinpoint's built-in dictation") };
+        var picker = new ComboBox { ItemsSource = sources.Select(x => x.Item2).ToList(), SelectedIndex = Math.Max(0, Array.FindIndex(sources, x => x.Item1 == _s.DictationSource)) };
+        picker.SelectionChanged += (_, _) => { if (picker.SelectedIndex >= 0) _s.DictationSource = sources[picker.SelectedIndex].Item1; };
+        p.Children.Add(Field("Dictation", picker));
+        p.Children.Add(Hint(ExternalDictation.IsRunning()
+            ? "A dictation app is running. Use its shortcut to talk; it types straight into the note box."
+            : "No dictation app detected, so Pinpoint uses Windows speech recognition. You can also press Win+H in the note box for Windows voice typing."));
+        p.Children.Add(Check("Built-in: start listening when the prompt opens (say “yes” and talk, or “no”)", _s.ListenOnPrompt, v => _s.ListenOnPrompt = v));
+        p.Children.Add(Hint("Built-in dictation uses Windows speech recognition, which needs Online speech recognition turned on in Windows Settings > Privacy & security > Speech. Press M for the Note pin tool. Notes are numbered on the image and included when you copy for an AI agent."));
         return p;
     }
 
@@ -323,7 +331,8 @@ internal sealed class SettingsWindow : Window
         (string, string)[] rows =
         [
             ("Capture area or window", "Ctrl+Shift+1"), ("Capture window", "Ctrl+Shift+2"),
-            ("Capture full screen (display under the mouse)", "Ctrl+Shift+3"), ("Capture all screens", "Ctrl+Shift+4"), ("Open library", "Ctrl+Shift+L"),
+            ("Capture full screen (display under the mouse)", "Ctrl+Shift+3"), ("Capture all screens", "Ctrl+Shift+4"),
+            ("Scrolling capture (press again to finish)", "Ctrl+Shift+5"), ("Open library", "Ctrl+Shift+L"),
         ];
         for (int i = 0; i < rows.Length; i++)
         {

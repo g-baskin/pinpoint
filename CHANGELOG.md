@@ -9,7 +9,7 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ### Added
 
-- **Windows version, in progress.** The `windows/` folder holds the start of Pinpoint for Windows (C# / .NET 8). So far it has the shared logic, with tests: markup, the capture library, sensitive-data detection, AI providers and the editing agent, guides, handoff text, scroll stitching and UI region detection. The Windows app can capture (Ctrl+Shift+1 to 4), mark up captures in the editor with every tool, notes, the AI assistant and handoff, browse the library, and set up any AI provider (including Sign in with ChatGPT) in Settings. Scrolling capture and dictation aren't there yet, so it isn't ready to download.
+- **Windows version (not released yet).** The `windows/` folder holds Pinpoint for Windows (C# / .NET 8), with the same features as the macOS app. It captures an area, window, panel, full screen, all screens or a scrolling area (Ctrl+Shift+1 to 5). Captures open in the editor, with every markup tool, typed or spoken notes, the AI assistant and handoff. The library has search, auto-naming and guides, and Settings covers every AI provider, including Sign in with ChatGPT. It hasn't been tested on Windows yet, and there's no download.
 
 ## [0.2.3] - 2026-11-27
 

@@ -7,7 +7,7 @@ using Forms = System.Windows.Forms;
 
 namespace Pinpoint.App;
 
-internal enum CaptureMode { Area, Window, Screen, AllScreens }
+internal enum CaptureMode { Area, Window, Screen, AllScreens, Scrolling }
 
 /// <summary>The tray app: shortcuts, the capture flow and background naming of new captures.</summary>
 internal sealed class AppController : IDisposable
@@ -25,6 +25,7 @@ internal sealed class AppController : IDisposable
     private Guid? _lastCapture;
     private MainWindow? _main;
     private SettingsWindow? _settings;
+    private ScrollCaptureSession? _scrollSession;
     public Workspace Workspace { get; }
 
     public AppController()
@@ -50,6 +51,7 @@ internal sealed class AppController : IDisposable
         Reg(2, Key.D2, "2", () => Capture(CaptureMode.Window));
         Reg(3, Key.D3, "3", () => Capture(CaptureMode.Screen));
         Reg(5, Key.D4, "4", () => Capture(CaptureMode.AllScreens));
+        Reg(6, Key.D5, "5", () => Capture(CaptureMode.Scrolling));
         Reg(4, Key.L, "L", ShowLibrary);
         PinpointLog.App.Info($"launched; {Screens()} display(s); OCR available = {Vision.OcrAvailable}");
         if (failed.Count > 0)
@@ -73,6 +75,7 @@ internal sealed class AppController : IDisposable
         Item("Capture Window", "Ctrl+Shift+2", () => Capture(CaptureMode.Window));
         Item("Capture Full Screen", "Ctrl+Shift+3", () => Capture(CaptureMode.Screen));
         Item("Capture All Screens", "Ctrl+Shift+4", () => Capture(CaptureMode.AllScreens));
+        Item("Scrolling Capture", "Ctrl+Shift+5", () => Capture(CaptureMode.Scrolling));
         menu.Items.Add(new Forms.ToolStripSeparator());
         Item("Open Pinpoint", "", () => ShowMain());
         Item("Open Image…", "", OpenImage);
@@ -88,12 +91,15 @@ internal sealed class AppController : IDisposable
 
     public async void Capture(CaptureMode mode)
     {
+        // During a scrolling capture its shortcut means "Done"; other captures wait until it ends.
+        if (_scrollSession is { } session) { if (mode == CaptureMode.Scrolling) session.Finish(); return; }
         if (_capturing) return;
         _capturing = true;
         try
         {
             var mouseMonitor = ScreenCapture.MonitorUnderCursor();
             var frontApp = ScreenCapture.ForegroundAppName();
+            var frontWindow = Native.GetForegroundWindow();
             if (mode == CaptureMode.Screen) { await Finish(await Task.Run(() => ScreenCapture.CaptureMonitor(mouseMonitor)), frontApp); return; }
             if (mode == CaptureMode.AllScreens) { await Finish(await Task.Run(ScreenCapture.CaptureAll), frontApp); return; }
 
@@ -103,8 +109,8 @@ internal sealed class AppController : IDisposable
             var frozen = await Task.Run(() => monitors.Select(m => (m, img: ScreenCapture.CaptureMonitor(m))).ToList());
             foreach (var (m, img) in frozen)
             {
-                var overlay = new SelectionOverlay(m, img, windows, preferWindow: mode == CaptureMode.Window, allowScrolling: false, scrolling: false,
-                                                   result => OnSelection(result, img, mode, frontApp));
+                var overlay = new SelectionOverlay(m, img, windows, preferWindow: mode == CaptureMode.Window, allowScrolling: true,
+                                                   scrolling: mode == CaptureMode.Scrolling, result => OnSelection(result, img, m, mode, frontApp, frontWindow));
                 _overlays.Add(overlay);
             }
             foreach (var o in _overlays.Where(o => o.Monitor.Handle != mouseMonitor.Handle)) o.Present(makeKey: false);
@@ -118,7 +124,7 @@ internal sealed class AppController : IDisposable
         }
     }
 
-    private async void OnSelection(SelectionResult result, PixelImage frozen, CaptureMode mode, string? app)
+    private async void OnSelection(SelectionResult result, PixelImage frozen, MonitorInfo monitor, CaptureMode mode, string? app, IntPtr frontWindow)
     {
         foreach (var o in _overlays) o.Dismiss();
         _overlays.Clear();
@@ -135,6 +141,9 @@ internal sealed class AppController : IDisposable
                     if ((win ?? frozen.Crop(w.Rect)) is { } shot) await Finish(shot, w.Info.Owner.Length > 0 ? w.Info.Owner : app);
                     else _capturing = false;
                     break;
+                case SelectionResult.Scrolling s:
+                    await StartScrolling(s.Rect.Offset(monitor.Bounds.X, monitor.Bounds.Y), monitor, app, frontWindow);
+                    break;
                 case SelectionResult.AllScreens:
                     // Let the overlays disappear before grabbing the live screens.
                     await Task.Delay(120);
@@ -150,6 +159,27 @@ internal sealed class AppController : IDisposable
             _capturing = false;
             PinpointLog.Capture.Error($"capture failed: {e}");
             ShowError("Couldn't capture the screen", e.Message);
+        }
+    }
+
+    private async Task StartScrolling(RectD region, MonitorInfo monitor, string? app, IntPtr frontWindow)
+    {
+        ScrollCaptureSession? session = null;
+        session = new ScrollCaptureSession(region, monitor, frontWindow, async image =>
+        {
+            if (ReferenceEquals(_scrollSession, session)) _scrollSession = null;
+            if (image is not null) await Finish(image, app); else _capturing = false;
+        });
+        _scrollSession = session;
+        try { await session.StartAsync(); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            // A session finished during start may already have been replaced by a newer one.
+            if (!ReferenceEquals(_scrollSession, session)) return;
+            _scrollSession = null;
+            _capturing = false;
+            PinpointLog.Capture.Error($"scrolling capture failed: {e}");
+            ShowError("Couldn't start the scrolling capture", e.Message);
         }
     }
 

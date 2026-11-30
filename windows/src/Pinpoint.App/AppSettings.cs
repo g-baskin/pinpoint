@@ -56,6 +56,8 @@ internal sealed class AppSettings : INotifyPropertyChanged
     public bool AskForContext { get => Bool("askForContext", true); set => Set("askForContext", value); }
     /// <summary>Start listening as soon as that prompt opens.</summary>
     public bool ListenOnPrompt { get => Bool("listenOnPrompt", true); set => Set("listenOnPrompt", value); }
+    /// <summary>"auto" = use a running dictation app if there is one, else built-in; "builtin" = always Windows speech recognition.</summary>
+    public string DictationSource { get => _d.GetString("dictationSource") ?? "auto"; set => Set("dictationSource", value); }
     /// <summary>Comma- or line-separated words that auto-redact always covers.</summary>
     public string CustomRedactTerms { get => _d.GetString("customRedactTerms") ?? ""; set => Set("customRedactTerms", value); }
 

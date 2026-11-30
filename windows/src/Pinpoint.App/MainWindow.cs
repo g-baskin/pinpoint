@@ -117,6 +117,7 @@ internal sealed class MainWindow : Window
             ("Window   Ctrl+Shift+2", () => AppController.Shared?.Capture(CaptureMode.Window)),
             ("Full Screen   Ctrl+Shift+3", () => AppController.Shared?.Capture(CaptureMode.Screen)),
             ("All Screens   Ctrl+Shift+4", () => AppController.Shared?.Capture(CaptureMode.AllScreens)),
+            ("Scrolling   Ctrl+Shift+5", () => AppController.Shared?.Capture(CaptureMode.Scrolling)),
             ("-", () => { }),
             ("Open Image…   Ctrl+O", () => AppController.Shared?.OpenImage()));
         Add(capture);
@@ -177,7 +178,7 @@ internal sealed class MainWindow : Window
     {
         _canvas = new CanvasView(m);
         _canvas.TextRequested += (title, initial) => Ui.Prompt(this, title, initial, multiline: title == "Callout text");
-        _canvas.NoteRequested += (id, _) => ShowNotePrompt(m, id);
+        _canvas.NoteRequested += (id, listen) => ShowNotePrompt(m, id, listen);
         _host = new CanvasHost(_canvas);
         _host.ZoomChanged += p => { if (_zoomLabel is not null) _zoomLabel.Text = $"{p}%"; };
         var grid = new Grid();
@@ -203,11 +204,11 @@ internal sealed class MainWindow : Window
         return grid;
     }
 
-    private void ShowNotePrompt(EditorModel m, Guid id)
+    private void ShowNotePrompt(EditorModel m, Guid id, bool autoListen = false)
     {
         if (_canvas is null || m.Annotations.FirstOrDefault(a => a.Id == id) is not { } a) return;
         var anchor = a.Kind is AnnotationKind.Arrow or AnnotationKind.Line ? new RectD(a.End.X - 4, a.End.Y - 4, 8, 8) : a.Bounds;
-        var prompt = new NotePrompt(m, id, _canvas, new Rect(anchor.X, anchor.Y, Math.Max(1, anchor.Width), Math.Max(1, anchor.Height)));
+        var prompt = new NotePrompt(m, id, _canvas, new Rect(anchor.X, anchor.Y, Math.Max(1, anchor.Width), Math.Max(1, anchor.Height)), autoListen);
         prompt.IsOpen = true;
     }
 
@@ -279,7 +280,7 @@ internal sealed class MainWindow : Window
         }
 
         if (m.Selected is { } sel && sel.Kind != AnnotationKind.Note)
-            p.Children.Add(Ui.Button(sel.HasNote ? "Edit note" : "Add note", () => ShowNotePrompt(m, sel.Id)));
+            p.Children.Add(Ui.Button(sel.HasNote ? "Edit note" : "Add voice note", () => ShowNotePrompt(m, sel.Id, autoListen: true)));
         if (BuildNotes(m) is { } notes) p.Children.Add(notes);
 
         if (m.Selected is not null)

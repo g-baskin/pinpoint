@@ -137,15 +137,19 @@ internal static class Ui
     }
 }
 
-/// <summary>"Add more context?": appears next to new markup. Type a note (dictation arrives in a later step), Enter saves.</summary>
+/// <summary>"Add more context?": appears next to new markup. Type, talk with the mic (or say “yes” and keep talking), Enter saves.</summary>
 internal sealed class NotePrompt : Popup
 {
     private readonly EditorModel _model;
     private readonly Guid _id;
     private readonly TextBox _box;
-    private bool _answered, _done;
+    private bool _answered, _done, _settingText;
+    private string _baseText = "";
+    private readonly Button _mic;
+    private readonly TextBlock _listening, _error;
+    private readonly SpeechDictation _speech = SpeechDictation.Shared;
 
-    public NotePrompt(EditorModel model, Guid id, UIElement target, Rect anchor)
+    public NotePrompt(EditorModel model, Guid id, UIElement target, Rect anchor, bool autoListen)
     {
         _model = model;
         _id = id;
@@ -165,6 +169,9 @@ internal sealed class NotePrompt : Popup
         _answered = _box.Text.Length > 0;
         _box.TextChanged += (_, e) =>
         {
+            if (_settingText) return;
+            // Typing while dictating takes over from the mic.
+            if (_speech.IsListening) { _speech.Stop(); return; }
             // A dictation app pastes a whole phrase at once: treat a leading "yes" or a lone "no" as the answer.
             if (_answered || _box.Text.Length < 2 || e.Changes.All(c => c.AddedLength < 2)) return;
             _answered = true;
@@ -177,18 +184,33 @@ internal sealed class NotePrompt : Popup
             if (e.Key == Key.Enter && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) { Save(); e.Handled = true; }
             else if (e.Key == Key.Escape) { Skip(); e.Handled = true; }
         };
+        _mic = Ui.IconButton("🎤", ToggleListening, "Talk (click again to stop)");
+        _listening = Ui.Label("", 11, FontWeights.SemiBold, Ui.ErrorBrush, wrap: false);
+        _error = Ui.Label("", 11, color: Ui.ErrorBrush);
+        _error.Width = 340;
+        _error.Visibility = Visibility.Collapsed;
         var save = Ui.Button("Save", Save, "Save the note (Enter)");
         save.IsDefault = true;
         var skipBtn = Ui.Button("Skip", Skip, "Close without a note (Esc)");
-        var hint = Ui.Label("Enter saves · Shift+Enter for a new line", 11, color: Ui.Muted);
+        bool external = ExternalDictation.Active;
+        var hint = Ui.Label(external ? "Use your dictation app's shortcut to talk" : "Enter saves · Win+H for voice typing", 11, color: Ui.Muted);
+        hint.VerticalAlignment = VerticalAlignment.Center;
+        hint.Margin = new Thickness(6, 0, 6, 0);
         var panel = new StackPanel { Margin = new Thickness(12) };
-        panel.Children.Add(Ui.Label(isPin ? "What's this note about?" : "Add more context?", 14, FontWeights.SemiBold));
+        var title = new DockPanel();
+        DockPanel.SetDock(_listening, Dock.Right);
+        title.Children.Add(_listening);
+        title.Children.Add(Ui.Label(isPin ? "What's this note about?" : "Add more context?", 14, FontWeights.SemiBold));
+        panel.Children.Add(title);
         panel.Children.Add(_box);
+        panel.Children.Add(_error);
         var buttons = new DockPanel();
         DockPanel.SetDock(skipBtn, Dock.Right);
         DockPanel.SetDock(save, Dock.Right);
+        DockPanel.SetDock(_mic, Dock.Left);
         buttons.Children.Add(skipBtn);
         buttons.Children.Add(save);
+        buttons.Children.Add(_mic);
         buttons.Children.Add(hint);
         panel.Children.Add(buttons);
         Child = new Border
@@ -196,9 +218,58 @@ internal sealed class NotePrompt : Popup
             Background = Brushes.White, BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
             Child = panel, Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 14, ShadowDepth = 2, Opacity = 0.3 }, Margin = new Thickness(8),
         };
-        Opened += (_, _) => { _box.Focus(); _box.CaretIndex = _box.Text.Length; };
+        _speech.PropertyChanged += OnSpeech;
+        Opened += (_, _) =>
+        {
+            _box.Focus();
+            _box.CaretIndex = _box.Text.Length;
+            // Keep the note box focused so a dictation app can type straight into it.
+            if (autoListen && !external && _box.Text.Length == 0) StartListening(stopAfterSilence: TimeSpan.FromSeconds(2.2), autoAnswer: true);
+        };
         // Clicking elsewhere keeps what was typed, like the macOS popover.
-        Closed += (_, _) => { if (!_done) Finish(save: _box.Text.Trim().Length > 0); };
+        Closed += (_, _) =>
+        {
+            _speech.PropertyChanged -= OnSpeech;
+            _speech.Stop();
+            if (!_done) Finish(save: _box.Text.Trim().Length > 0);
+        };
+    }
+
+    private void OnSpeech(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        _listening.Text = _speech.IsListening ? "● Listening…" : "";
+        _mic.Background = _speech.IsListening ? Ui.AccentSoft : SystemColors.ControlBrush;
+        _error.Text = _speech.LastError ?? "";
+        _error.Visibility = string.IsNullOrEmpty(_speech.LastError) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void ToggleListening()
+    {
+        if (_speech.IsListening) _speech.Stop();
+        else StartListening(stopAfterSilence: null, autoAnswer: false);
+        _box.Focus();
+    }
+
+    private async void StartListening(TimeSpan? stopAfterSilence, bool autoAnswer)
+    {
+        _baseText = _box.Text.Length == 0 || _box.Text.EndsWith(' ') ? _box.Text : _box.Text + " ";
+        await _speech.StartAsync(stopAfterSilence, (text, isFinal) =>
+        {
+            if (_done) return;
+            _settingText = true;
+            _box.Text = _baseText + text;
+            _box.CaretIndex = _box.Text.Length;
+            _settingText = false;
+            if (!isFinal || !autoAnswer || _answered || text.Trim().Length == 0) return;
+            _answered = true;
+            var (skip, cleaned) = NoteAnswer.Interpret(text);
+            if (skip) { _box.Text = ""; Skip(); return; }
+            _settingText = true;
+            _box.Text = _baseText + cleaned;
+            _box.CaretIndex = _box.Text.Length;
+            _settingText = false;
+        });
+        OnSpeech(null, new System.ComponentModel.PropertyChangedEventArgs(null));
     }
 
     private void Save() { Finish(save: true); IsOpen = false; }
