@@ -31,8 +31,17 @@ final class Workspace: ObservableObject {
 
     func open(id: UUID) {
         // Recordings play in the default video player; the editor is for still images.
-        if let video = store.videoURL(id) { NSWorkspace.shared.open(video); return }
-        guard let meta = store.meta(id), let img = store.original(id) else { return }
+        let meta = store.meta(id)
+        if meta?.isRecording == true {
+            if let video = store.videoURL(id) { NSWorkspace.shared.open(video) }
+            else { library.status = "Couldn't play that recording: its video is missing."; mode = .library }
+            return
+        }
+        guard let meta, let img = store.original(id) else {
+            library.status = "Couldn't open that capture: its files are missing or unreadable."
+            mode = .library
+            return
+        }
         open(meta: meta, image: img)
     }
 

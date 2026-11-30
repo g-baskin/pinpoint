@@ -52,7 +52,7 @@ internal sealed class MainWindow : Window
         ws.Library.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(LibraryModel.All) or nameof(LibraryModel.Filtered) or nameof(LibraryModel.Selection)
-                or nameof(LibraryModel.Status) or nameof(LibraryModel.Busy))
+                or nameof(LibraryModel.Status) or nameof(LibraryModel.Busy) or nameof(LibraryModel.Preparing))
             {
                 BuildBottom();
                 if (ws.CurrentMode == Workspace.Mode.Library) RefreshLibrary();
@@ -450,6 +450,7 @@ internal sealed class MainWindow : Window
             _bottom.Content = new TextBlock
             {
                 Text = lib.Status.Length == 0 ? $"{lib.Filtered.Count} captures • {lib.Selection.Count} selected" : lib.Status,
+                ToolTip = lib.Status.Length == 0 ? null : lib.Status,
                 Margin = new Thickness(10, 4, 10, 4), Foreground = Ui.Muted, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis,
             };
             return;
@@ -567,7 +568,7 @@ internal sealed class MainWindow : Window
             Ui.Button("✨ Auto-name", lib.AutoTag, "AI names and tags the selected captures (or all un-named ones)", !lib.Busy),
             Ui.Button("Make Guide", lib.MakeGuide, "Turn the selected captures, in the order you picked them, into a step-by-step guide", lib.Selection.Count > 0 && !lib.Busy),
             Ui.Button("Open Folder", () => AppController.Shared?.OpenLibraryFolder(), "Open the library folder"));
-        if (lib.Busy) buttons.Children.Insert(0, new ProgressBar { IsIndeterminate = true, Width = 60, Height = 6, Margin = new Thickness(8, 0, 8, 0) });
+        if (lib.Busy || lib.Preparing > 0) buttons.Children.Insert(0, new ProgressBar { IsIndeterminate = true, Width = 60, Height = 6, Margin = new Thickness(8, 0, 8, 0) });
         _libraryButtons.Content = buttons;
         var filtered = lib.Filtered;
         if (filtered.Count == 0)

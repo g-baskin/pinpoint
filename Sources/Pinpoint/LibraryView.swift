@@ -10,6 +10,8 @@ final class LibraryModel: ObservableObject {
     @Published var selection: [UUID] = []   // ordered: becomes the step order for guides
     @Published var status = ""
     @Published var busy = false
+    /// Handoffs being prepared; separate from `busy` so Auto-name and Make Guide stay usable meanwhile.
+    @Published var preparing = 0
     private var observer: Any?
     let thumbs = NSCache<NSUUID, NSImage>()
 
@@ -63,7 +65,9 @@ final class LibraryModel: ObservableObject {
         if builder.isBuilding(id) || !FileManager.default.fileExists(atPath: store.handoffMarkdownURL(id).path) {
             status = "Preparing handoff…"
         }
+        preparing += 1
         Task {
+            defer { preparing -= 1 }
             do {
                 let md = try String(contentsOf: try await builder.markdownURL(id, store: store), encoding: .utf8)
                 NSPasteboard.general.clearContents()
@@ -87,7 +91,9 @@ final class LibraryModel: ObservableObject {
         guard panel.runModal() == .OK, let dest = panel.url else { return }
         let builder = RecordingHandoffBuilder.shared
         status = "Preparing handoff…"
+        preparing += 1
         Task {
+            defer { preparing -= 1 }
             do {
                 _ = try await builder.markdownURL(id, store: store)
                 let fm = FileManager.default
@@ -190,7 +196,7 @@ struct LibraryView: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Search names, tags and text inside screenshots", text: $model.query).textFieldStyle(.plain)
                 Spacer()
-                if model.busy { ProgressView().controlSize(.small) }
+                if model.busy || model.preparing > 0 { ProgressView().controlSize(.small) }
                 Button { model.autoTag() } label: { Label("Auto-name", systemImage: "sparkles") }
                     .help("AI names & tags the selected captures (or all un-named ones)")
                 Button { model.makeGuide() } label: { Label("Make Guide", systemImage: "list.number") }
@@ -218,6 +224,7 @@ struct LibraryView: View {
             HStack {
                 Text(model.status.isEmpty ? "\(model.filtered.count) captures • \(model.selection.count) selected" : model.status)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .help(model.status)
                 Spacer()
             }.padding(.horizontal, 10).padding(.vertical, 5)
         }

@@ -12,6 +12,7 @@ internal sealed class LibraryModel : Observable
     private List<CaptureMeta> _all = [];
     private string _query = "", _status = "";
     private bool _busy;
+    private int _preparing;
     private readonly Dictionary<Guid, BitmapImage?> _thumbs = [];
 
     public LibraryModel(LibraryStore store)
@@ -26,6 +27,8 @@ internal sealed class LibraryModel : Observable
     public string Query { get => _query; set { if (Set(ref _query, value)) Raise(nameof(Filtered)); } }
     public string Status { get => _status; set => Set(ref _status, value); }
     public bool Busy { get => _busy; private set => Set(ref _busy, value); }
+    // Handoffs being prepared; separate from Busy so Auto-name and Make Guide stay usable meanwhile.
+    public int Preparing { get => _preparing; private set => Set(ref _preparing, value); }
     public List<CaptureMeta> Filtered => LibraryStore.Search(_all, _query);
 
     private int _generation;
@@ -100,6 +103,7 @@ internal sealed class LibraryModel : Observable
     {
         var builder = RecordingHandoffBuilder.Shared;
         if (builder.IsBuilding(id) || !File.Exists(Store.HandoffMarkdownPath(id))) Status = "Preparing handoff…";
+        Preparing++;
         try
         {
             var path = await builder.MarkdownPath(id, Store);
@@ -110,6 +114,7 @@ internal sealed class LibraryModel : Observable
         {
             Status = $"Couldn't prepare the handoff: {e.Message}";
         }
+        finally { Preparing--; }
     }
 
     /// <summary>Writes a self-contained copy next to where the user picks: frames/, transcript.json, the video and a handoff.md with relative paths.</summary>
@@ -131,6 +136,7 @@ internal sealed class LibraryModel : Observable
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Couldn't replace the old folder: {e.Message}"; return; }
         }
         Status = "Preparing handoff…";
+        Preparing++;
         try
         {
             var md = await RecordingHandoffBuilder.Shared.Export(id, Store, dest);
@@ -141,6 +147,7 @@ internal sealed class LibraryModel : Observable
         {
             Status = $"Couldn't export the handoff: {e.Message}";
         }
+        finally { Preparing--; }
     }
 
     public void Delete(IReadOnlyList<Guid> ids)
@@ -264,11 +271,11 @@ internal sealed class Workspace : Observable
         {
             // Recordings play in the default video player; markup is for screenshots.
             if (Store.VideoPath(id) is { } video) AppController.OpenInDefaultApp(video);
-            else Library.Status = "Couldn't play that recording: its video is missing.";
+            else { Library.Status = "Couldn't play that recording: its video is missing."; CurrentMode = Mode.Library; }
             return;
         }
         if (Store.Meta(id) is { } meta && Store.Original(id) is { } img) Open(meta, img);
-        else Library.Status = "Couldn't open that capture: its files are missing or unreadable.";
+        else { Library.Status = "Couldn't open that capture: its files are missing or unreadable."; CurrentMode = Mode.Library; }
     }
 
     public void SaveCurrent()
