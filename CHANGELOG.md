@@ -7,6 +7,10 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
+Screen recording comes to the Mac app. Record an area, a window or the full screen to an MP4 with system audio and, if you want, the microphone, with a red outline showing what's being recorded. This release also adds a capture delay countdown and a setting to include the pointer in screenshots, and macOS now asks for keychain access once after an update instead of once for each saved key. Download `Pinpoint-0.3.0.zip` from the release page and install it over 0.2.4; your permission, settings, keys and captures carry over. Recording needs macOS 15 or later. The Windows preview is unchanged and stays at 0.2.4.
+
 ### Added
 
 - **Screen recording (macOS 15 or later).** ⌃⇧6 records an area or a window and ⌃⇧7 records the screen under the mouse, as an MP4 with system audio and, if you turn it on, the microphone. While recording, the menu bar icon turns red and shows the time; choose Stop Recording or press the shortcut again to stop. Recordings are saved in the library with a play badge and open in your video player. If a recording stops on its own (for example, the window closes or a display is unplugged), what was recorded is still saved, and quitting Pinpoint saves the recording first. On macOS 14 the record items are shown but disabled.
@@ -128,7 +132,8 @@ The first public release of Pinpoint: a native macOS screenshot and markup app w
 - ChatGPT sign-in no longer shares state unsafely between threads while it waits for the browser callback or refreshes a token.
 - Reading microphone names for built-in dictation no longer passes an unsafe pointer to CoreAudio.
 
-[Unreleased]: https://github.com/g-baskin/pinpoint/compare/v0.2.4...dev
+[Unreleased]: https://github.com/g-baskin/pinpoint/compare/v0.3.0...dev
+[0.3.0]: https://github.com/g-baskin/pinpoint/compare/v0.2.4...v0.3.0
 [0.2.4]: https://github.com/g-baskin/pinpoint/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/g-baskin/pinpoint/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/g-baskin/pinpoint/compare/v0.2.1...v0.2.2
