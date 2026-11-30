@@ -402,3 +402,18 @@ public class StorageTests
     [Fact]
     public void LogSubsystemIsTheAppId() => Assert.Equal("app.pinpoint.Pinpoint", PinpointLog.Subsystem);
 }
+
+public class NoteAnswerTests
+{
+    [Theory]
+    [InlineData("No.")]
+    [InlineData("never mind")]
+    [InlineData(" Skip ")]
+    public void RefusalsSkip(string s) => Assert.True(NoteAnswer.Interpret(s).Skip);
+
+    [Fact]
+    public void LeadingYesIsDropped() => Assert.Equal((false, "The button is broken"), NoteAnswer.Interpret("Yes, the button is broken"));
+
+    [Fact]
+    public void OtherTextIsKept() => Assert.Equal((false, "Not now, later"), NoteAnswer.Interpret("Not now, later"));
+}

@@ -40,7 +40,7 @@ internal static class Program
         var listener = new Thread(() =>
         {
             while (wake.WaitOne())
-                app.Dispatcher.BeginInvoke(DispatcherPriority.Normal, () => controller.OpenLibraryFolder());
+                app.Dispatcher.BeginInvoke(DispatcherPriority.Normal, () => controller.ShowMain());
         }) { IsBackground = true, Name = "Pinpoint second-launch listener" };
         listener.Start();
 

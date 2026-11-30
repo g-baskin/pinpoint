@@ -1,0 +1,221 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows.Media.Imaging;
+using Pinpoint.Core;
+
+namespace Pinpoint.App;
+
+/// <summary>The capture library as the UI sees it: search, ordered selection (the step order for guides), bulk actions.</summary>
+internal sealed class LibraryModel : Observable
+{
+    public LibraryStore Store { get; }
+    private List<CaptureMeta> _all = [];
+    private string _query = "", _status = "";
+    private bool _busy;
+    private readonly Dictionary<Guid, BitmapImage?> _thumbs = [];
+
+    public LibraryModel(LibraryStore store)
+    {
+        Store = store;
+        AppController.LibraryChanged += () => { _thumbs.Clear(); Reload(); };
+        Reload();
+    }
+
+    public List<CaptureMeta> All { get => _all; private set { _all = value; Raise(); Raise(nameof(Filtered)); } }
+    public List<Guid> Selection { get; } = [];
+    public string Query { get => _query; set { if (Set(ref _query, value)) Raise(nameof(Filtered)); } }
+    public string Status { get => _status; set => Set(ref _status, value); }
+    public bool Busy { get => _busy; private set => Set(ref _busy, value); }
+    public List<CaptureMeta> Filtered => LibraryStore.Search(_all, _query);
+
+    public async void Reload()
+    {
+        var metas = await Task.Run(Store.LoadAll);
+        Selection.RemoveAll(id => !metas.Any(m => m.Id == id));
+        All = metas;
+    }
+
+    public BitmapImage? Thumb(Guid id)
+    {
+        if (_thumbs.TryGetValue(id, out var t)) return t;
+        BitmapImage? img = null;
+        var path = Store.ThumbPath(id);
+        if (File.Exists(path))
+        {
+            try
+            {
+                img = new BitmapImage();
+                img.BeginInit();
+                img.CacheOption = BitmapCacheOption.OnLoad;
+                img.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+                img.UriSource = new Uri(path);
+                img.EndInit();
+                img.Freeze();
+            }
+            catch (Exception e) when (e is IOException or NotSupportedException or UnauthorizedAccessException) { img = null; }
+        }
+        _thumbs[id] = img;
+        return img;
+    }
+
+    public void Toggle(Guid id, bool extend)
+    {
+        if (extend) { if (!Selection.Remove(id)) Selection.Add(id); }
+        else
+        {
+            bool only = Selection.Count == 1 && Selection[0] == id;
+            Selection.Clear();
+            if (!only) Selection.Add(id);
+        }
+        Raise(nameof(Selection));
+    }
+
+    public void Copy(Guid id)
+    {
+        if (Store.BestImage(id) is not { } img) { Status = "Couldn't read that capture."; return; }
+        try { Bitmaps.CopyToClipboard(img); Status = "Copied."; }
+        catch (System.Runtime.InteropServices.COMException) { Status = "Another app is using the clipboard. Try again."; }
+    }
+
+    /// <summary>Copies the image's file path as text, for pasting into a coding CLI in the terminal.</summary>
+    public void CopyPath(Guid id)
+    {
+        Bitmaps.CopyText(Store.BestPath(id));
+        Status = "Copied the file path.";
+    }
+
+    public void Delete(IReadOnlyList<Guid> ids)
+    {
+        var failed = new List<string>();
+        foreach (var id in ids.ToList())
+        {
+            try { Store.Delete(id); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failed.Add(e.Message); }
+        }
+        Selection.RemoveAll(ids.Contains);
+        int moved = ids.Count - failed.Count;
+        Status = failed.Count == 0 ? $"Moved {moved} to the Recycle Bin." : $"Moved {moved} to the Recycle Bin; {failed.Count} couldn't be moved: {failed[0]}";
+        AppController.RaiseLibraryChanged();
+    }
+
+    /// <summary>AI name and tags for the selected captures (or all un-named ones).</summary>
+    public async void AutoTag()
+    {
+        var targets = Selection.Count == 0 ? _all.Where(m => !m.AiNamed).Select(m => m.Id).ToList() : [.. Selection];
+        if (targets.Count == 0) { Status = "Everything is already named."; return; }
+        ILLMClient client;
+        try { client = AppSettings.Shared.MakeClient(fast: true); }
+        catch (LLMException e) { Status = e.Message; return; }
+        Busy = true;
+        int done = 0;
+        string? lastError = null;
+        foreach (var id in targets)
+        {
+            if (Store.Meta(id) is not { } m || Store.Original(id) is not { } img) continue;
+            Status = $"Naming {done + 1} of {targets.Count}…";
+            try
+            {
+                var (name, tags) = await new Assistants(client).NameAndTagsAsync(img, m.OcrText, m.SourceApp);
+                m.Name = name; m.Tags = tags; m.AiNamed = true;
+                Store.WriteMeta(m);
+                done++;
+            }
+            catch (Exception e) when (e is LLMException or IOException or System.Net.Http.HttpRequestException) { lastError = e.Message; }
+        }
+        Busy = false;
+        Status = $"Named {done} of {targets.Count}." + (lastError is null ? "" : $" Last error: {lastError}");
+        AppController.RaiseLibraryChanged();
+    }
+
+    public async void MakeGuide()
+    {
+        var ids = Selection.ToList();
+        if (ids.Count == 0) { Status = "Select captures in step order first (Ctrl+click)."; return; }
+        var steps = ids.Select(id => Store.Meta(id) is { } m && Store.BestImage(id) is { } img ? new GuideStep(img, m.Name, m.OcrText) : null)
+                       .OfType<GuideStep>().ToList();
+        var title = steps.Count > 0 ? $"How to: {steps[0].Name}" : "Guide";
+        var parent = Path.Combine(Store.Root, "Guides");
+        Busy = true;
+        Status = "Writing guide…";
+        string md;
+        if (AppSettings.Shared.IsAIConfigured)
+        {
+            try { md = await new Assistants(AppSettings.Shared.MakeClient()).WriteGuideAsync(steps, null); }
+            catch (Exception e) when (e is LLMException or System.Net.Http.HttpRequestException)
+            {
+                Status = $"AI failed ({e.Message}); made a basic guide.";
+                md = GuideBuilder.FallbackMarkdown(steps, title);
+            }
+        }
+        else md = GuideBuilder.FallbackMarkdown(steps, title);
+        var guideTitle = md.Split('\n').FirstOrDefault(l => l.StartsWith("# ", StringComparison.Ordinal))?[2..].Trim() ?? title;
+        try
+        {
+            var folder = await Task.Run(() => GuideBuilder.Write(md, steps, guideTitle, parent));
+            Process.Start(new ProcessStartInfo(Path.Combine(folder, "guide.html")) { UseShellExecute = true });
+            AppController.RevealInExplorer(Path.Combine(folder, "guide.md"));
+            Status = $"Guide saved: {Path.GetFileName(folder)}";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Status = $"Couldn't write guide: {e.Message}";
+        }
+        Busy = false;
+    }
+}
+
+/// <summary>The single Pinpoint window's state: one open capture at a time, plus the library.</summary>
+internal sealed class Workspace : Observable
+{
+    public enum Mode { Editor, Library }
+
+    public LibraryStore Store { get; }
+    public LibraryModel Library { get; }
+    private EditorModel? _editor;
+    private Mode _mode = Mode.Editor;
+    private int _sidebarTab;
+
+    public Workspace(LibraryStore store)
+    {
+        Store = store;
+        Library = new LibraryModel(store);
+        AppController.LibraryChanged += CloseIfDeleted;
+    }
+
+    public EditorModel? Editor { get => _editor; private set => Set(ref _editor, value); }
+    public Mode CurrentMode { get => _mode; set => Set(ref _mode, value); }
+    /// <summary>0 = Properties, 1 = Assistant.</summary>
+    public int SidebarTab { get => _sidebarTab; set => Set(ref _sidebarTab, value); }
+
+    public EditorModel Open(CaptureMeta meta, PixelImage image)
+    {
+        if (Editor?.Meta.Id == meta.Id) { CurrentMode = Mode.Editor; return Editor; }
+        SaveCurrent();
+        Editor = new EditorModel(meta, image, Store);
+        CurrentMode = Mode.Editor;
+        return Editor;
+    }
+
+    public void Open(Guid id)
+    {
+        if (Store.Meta(id) is { } meta && Store.Original(id) is { } img) Open(meta, img);
+        else Library.Status = "Couldn't open that capture: its files are missing or unreadable.";
+    }
+
+    public void SaveCurrent()
+    {
+        if (Editor is not { } e) return;
+        if (e.Dirty || !e.Meta.Annotations.SequenceEqual(e.Annotations) || e.Meta.Crop != e.Crop) e.Save();
+        else
+        {
+            try { Store.WriteMeta(e.Meta); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppController.ShowError("Couldn't save the capture", ex.Message); }
+        }
+    }
+
+    /// <summary>Called when the open capture is deleted from the library.</summary>
+    public void CloseIfDeleted()
+    {
+        if (Editor is { } e && Store.Meta(e.Meta.Id) is null) Editor = null;
+    }
+}

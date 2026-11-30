@@ -14,6 +14,7 @@ internal sealed class AppController : IDisposable
 {
     public static AppController? Shared { get; private set; }
     public static event Action? LibraryChanged;
+    public static void RaiseLibraryChanged() => LibraryChanged?.Invoke();
 
     public LibraryStore Library { get; } = new();
     public WindowsVision Vision { get; } = new();
@@ -22,8 +23,14 @@ internal sealed class AppController : IDisposable
     private readonly List<SelectionOverlay> _overlays = [];
     private bool _capturing;
     private Guid? _lastCapture;
+    private MainWindow? _main;
+    public Workspace Workspace { get; }
 
-    public AppController() { Shared = this; }
+    public AppController()
+    {
+        Shared = this;
+        Workspace = new Workspace(Library);
+    }
 
     public void Start()
     {
@@ -31,8 +38,8 @@ internal sealed class AppController : IDisposable
             _tray.Icon = s is null ? System.Drawing.SystemIcons.Application : new System.Drawing.Icon(s);
         _tray.Text = "Pinpoint";
         _tray.ContextMenuStrip = BuildMenu();
-        _tray.DoubleClick += (_, _) => OpenLibraryFolder();
-        _tray.BalloonTipClicked += (_, _) => { if (_lastCapture is { } id) RevealInExplorer(Library.BestPath(id)); };
+        _tray.DoubleClick += (_, _) => ShowMain();
+        _tray.BalloonTipClicked += (_, _) => { if (_lastCapture is { } id) { Workspace.Open(id); ShowMain(); } };
         _tray.Visible = true;
 
         const ModifierKeys mods = ModifierKeys.Control | ModifierKeys.Shift;
@@ -42,12 +49,12 @@ internal sealed class AppController : IDisposable
         Reg(2, Key.D2, "2", () => Capture(CaptureMode.Window));
         Reg(3, Key.D3, "3", () => Capture(CaptureMode.Screen));
         Reg(5, Key.D4, "4", () => Capture(CaptureMode.AllScreens));
-        Reg(4, Key.L, "L", OpenLibraryFolder);
+        Reg(4, Key.L, "L", ShowLibrary);
         PinpointLog.App.Info($"launched; {Screens()} display(s); OCR available = {Vision.OcrAvailable}");
         if (failed.Count > 0)
             Notify("Some shortcuts are taken", $"Another app already uses {string.Join(", ", failed)}. Use the Pinpoint icon in the taskbar corner instead.");
-        else
-            Notify("Pinpoint is running", "Press Ctrl+Shift+1 to capture, or use the Pinpoint icon in the taskbar corner.");
+        // Opening Pinpoint shows its window, like any normal app; it keeps running in the taskbar corner after you close it.
+        ShowMain();
     }
 
     private static int Screens() => ScreenCapture.Monitors().Count;
@@ -66,7 +73,9 @@ internal sealed class AppController : IDisposable
         Item("Capture Full Screen", "Ctrl+Shift+3", () => Capture(CaptureMode.Screen));
         Item("Capture All Screens", "Ctrl+Shift+4", () => Capture(CaptureMode.AllScreens));
         menu.Items.Add(new Forms.ToolStripSeparator());
-        Item("Open Library Folder", "Ctrl+Shift+L", OpenLibraryFolder);
+        Item("Open Pinpoint", "", () => ShowMain());
+        Item("Open Image…", "", OpenImage);
+        Item("Library", "Ctrl+Shift+L", ShowLibrary);
         Item("Open Log Folder", "", () => OpenFolder(AppPaths.LogsDir));
         menu.Items.Add(new Forms.ToolStripSeparator());
         Item("Quit Pinpoint", "", () => Application.Current.Shutdown());
@@ -163,7 +172,13 @@ internal sealed class AppController : IDisposable
                 PinpointLog.Capture.Error($"clipboard busy: {e.Message}");
             }
         }
-        Notify("Captured", AppSettings.Shared.CopyAfterCapture ? "Saved to your library and copied. Click to show the file." : "Saved to your library. Click to show the file.");
+        if (AppSettings.Shared.OpenEditorAfterCapture)
+        {
+            var editor = Workspace.Open(meta, image);
+            ShowMain();
+            if (AppSettings.Shared.AutoRedactOnCapture) AutoRedactWhenReady(editor);
+        }
+        else Notify("Captured", AppSettings.Shared.CopyAfterCapture ? "Saved to your library and copied. Click to open it." : "Saved to your library. Click to open it.");
         PostProcess(meta, image);
     }
 
@@ -177,6 +192,7 @@ internal sealed class AppController : IDisposable
             try { client = settings.MakeClient(fast: true); }
             catch (LLMException e) { PinpointLog.Ai.Error($"AI naming unavailable: {e.Message}"); }
         }
+        var originalName = meta.Name;
         _ = Task.Run(async () =>
         {
             if (Library.Meta(meta.Id) is not { } m) return;
@@ -197,10 +213,73 @@ internal sealed class AppController : IDisposable
                     PinpointLog.Ai.Error($"AI naming failed: {e.Message}");
                 }
             }
-            try { Library.WriteMeta(m); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { PinpointLog.Storage.Error($"couldn't save capture info: {e.Message}"); }
-            _ = Application.Current.Dispatcher.BeginInvoke(() => LibraryChanged?.Invoke());
+            _ = Application.Current.Dispatcher.BeginInvoke(() =>
+            {
+                // Don't clobber edits the user made in an open editor meanwhile.
+                var toWrite = m;
+                if (Workspace.Editor is { } ed && ed.Meta.Id == m.Id)
+                {
+                    if (ed.Meta.Name == originalName) ed.SetName(m.Name);
+                    if (ed.Meta.Tags.Count == 0) ed.SetTags(string.Join(", ", m.Tags));
+                    ed.Meta.OcrText = m.OcrText;
+                    ed.Meta.AiNamed = m.AiNamed;
+                    toWrite = ed.Meta with { Annotations = ed.Meta.Annotations };
+                }
+                try { Library.WriteMeta(toWrite); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { PinpointLog.Storage.Error($"couldn't save capture info: {e.Message}"); }
+                LibraryChanged?.Invoke();
+            });
         });
+    }
+
+    private static void AutoRedactWhenReady(EditorModel model)
+    {
+        if (model.Analysis is not null) { model.AutoRedact(AnnotationKind.Blur); return; }
+        void Once() { model.AnalysisReady -= Once; model.AutoRedact(AnnotationKind.Blur); }
+        model.AnalysisReady += Once;
+    }
+
+    // MARK: Windows
+
+    public void ShowMain(Workspace.Mode? mode = null)
+    {
+        if (_main is null)
+        {
+            _main = new MainWindow(Workspace);
+            _main.Closed += (_, _) => _main = null;
+        }
+        if (mode is { } m) Workspace.CurrentMode = m;
+        Workspace.Library.Reload();
+        _main.Show();
+        if (_main.WindowState == WindowState.Minimized) _main.WindowState = WindowState.Normal;
+        _main.Activate();
+    }
+
+    public void ShowLibrary() => ShowMain(Workspace.Mode.Library);
+
+    public void OpenImage()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.heic|All files|*.*",
+            Multiselect = true,
+        };
+        if (dlg.ShowDialog(_main) != true) return;
+        var failed = new List<string>();
+        foreach (var path in dlg.FileNames)
+        {
+            if (ImageFiles.Load(path) is not { } img) { failed.Add($"{Path.GetFileName(path)}: not a readable image"); continue; }
+            try
+            {
+                var meta = Library.Create(img, Path.GetFileNameWithoutExtension(path));
+                Workspace.Open(meta, img);
+                PostProcess(meta, img);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failed.Add($"{Path.GetFileName(path)}: {e.Message}"); }
+        }
+        LibraryChanged?.Invoke();
+        ShowMain();
+        if (failed.Count > 0) ShowError($"Couldn't open {(failed.Count == 1 ? "1 file" : $"{failed.Count} files")}", string.Join("\n", failed));
     }
 
     // MARK: Helpers
@@ -223,6 +302,7 @@ internal sealed class AppController : IDisposable
 
     public void Dispose()
     {
+        Workspace.SaveCurrent();
         _hotKeys.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
