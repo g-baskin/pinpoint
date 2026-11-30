@@ -138,9 +138,21 @@ public sealed class CodexClient(string executable, string model) : ILLMClient
         return new ChatResponse(parts, parts.Any(p => p is ChatPart.ToolUse) ? "tool_use" : "end_turn");
     }
 
+    private static readonly System.Text.RegularExpressions.Regex SafeModel = new(@"^[A-Za-z0-9._:/-]*$");
+
+    /// <summary>Windows runs .cmd/.bat files through cmd.exe, which treats these characters as commands, so they must never reach it.</summary>
+    internal static string? UnsafeForBatch(string executable, IEnumerable<string> args)
+    {
+        var ext = Path.GetExtension(executable).ToLowerInvariant();
+        if (ext is not (".cmd" or ".bat")) return null;
+        return args.FirstOrDefault(a => a.IndexOfAny(['"', '&', '|', '<', '>', '^', '%', '!', '\n', '\r']) >= 0);
+    }
+
     public async Task<ChatResponse> SendAsync(string system, IReadOnlyList<ChatMessage> messages, IReadOnlyList<ToolSpec> tools, int maxTokens,
                                               CancellationToken ct = default)
     {
+        if (!Model.StartsWith('(') && !SafeModel.IsMatch(Model))
+            throw new LLMException($"“{Model}” isn't a valid Codex model name. Use letters, numbers, dots, dashes, colons or slashes.");
         var dir = Path.Combine(Path.GetTempPath(), $"pinpoint-codex-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
         try
@@ -193,6 +205,8 @@ public sealed class CodexClient(string executable, string model) : ILLMClient
             StandardInputEncoding = new UTF8Encoding(false),
             StandardErrorEncoding = Encoding.UTF8,
         };
+        if (UnsafeForBatch(Executable, args) is { } bad)
+            throw new LLMException($"Codex can't be started safely because a path contains special characters ({bad}). Set the Codex path in Settings to codex.exe instead of the codex.cmd shim.");
         foreach (var a in args) psi.ArgumentList.Add(a);
         // codex is often a Node/Bun script: make sure its interpreter is reachable from an app started outside a terminal.
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

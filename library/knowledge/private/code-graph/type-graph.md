@@ -8,6 +8,7 @@ For contributors changing the data model, the editor or the AI layer; shows who 
 - [`module-graph.md`](module-graph.md)
 - [`flows.md`](flows.md)
 - [`README.md`](README.md)
+- [`windows-graph.md`](windows-graph.md) (the Windows app)
 - [`../architecture/ADR-1-library-folder-per-capture.md`](../architecture/ADR-1-library-folder-per-capture.md)
 - [`../architecture/ADR-2-stored-data-identifiers.md`](../architecture/ADR-2-stored-data-identifiers.md)
 - [`../architecture/ADR-3-chatgpt-app-registration-name.md`](../architecture/ADR-3-chatgpt-app-registration-name.md)

@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[LLMClient]]"
   - "[[ChatGPTAccount]]"
@@ -74,6 +74,10 @@ Internal: `static func usesLite(_ m: String) -> Bool` and `func send(model: Stri
 
 - [[ProviderSettings]] `makeClient(apiKey:)` for `.chatgpt` (`Sources/PinpointCore/LLM.swift:278`).
 - [[AppSettings]] `makeClient(fast:)` with `ModelPicker.autoFast` (`Sources/Pinpoint/AppSettings.swift:87`).
+
+## Windows
+
+`ChatGPTPlanClient` in `windows/src/Pinpoint.Core/ChatGPTPlan.cs:422-604`.
 
 ## Related
 

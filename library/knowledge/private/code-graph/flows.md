@@ -8,6 +8,7 @@ For contributors debugging or extending a user journey; traces three journeys ca
 - [`module-graph.md`](module-graph.md)
 - [`type-graph.md`](type-graph.md)
 - [`README.md`](README.md)
+- [`windows-graph.md`](windows-graph.md) (the Windows app)
 - [`../architecture/ADR-1-library-folder-per-capture.md`](../architecture/ADR-1-library-folder-per-capture.md)
 - [`../architecture/ADR-3-chatgpt-app-registration-name.md`](../architecture/ADR-3-chatgpt-app-registration-name.md)
 

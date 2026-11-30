@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on: []
 used_by:
   - "[[GuideBuilder]]"
@@ -52,6 +52,10 @@ Internal: `static func inline(_ s: String) -> String` applies regex rules for im
 ## Called by
 
 - [[GuideBuilder]] `write(...)` for `guide.html` and its `<title>` (`Sources/PinpointCore/Assistants.swift:95`, `:99`).
+
+## Windows
+
+`Markdown` in `windows/src/Pinpoint.Core/Assistants.cs:99-162`.
 
 ## Related
 

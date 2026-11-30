@@ -23,10 +23,14 @@ internal static class Bitmaps
         return bmp;
     }
 
+    public const long MaxPixels = 250_000_000;
+
     public static PixelImage FromBitmapSource(BitmapSource src)
     {
         var conv = src.Format == PixelFormats.Bgra32 ? src : new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0);
         int w = conv.PixelWidth, h = conv.PixelHeight;
+        // A small file can declare an enormous image; refuse rather than allocate gigabytes.
+        if ((long)w * h > MaxPixels) throw new ArgumentOutOfRangeException(nameof(src), "The image is too large to open.");
         var px = new byte[w * h * 4];
         conv.CopyPixels(px, w * 4, 0);
         for (int i = 0; i < px.Length; i += 4) (px[i], px[i + 2]) = (px[i + 2], px[i]);
@@ -46,11 +50,7 @@ internal static class Bitmaps
         var data = new DataObject();
         data.SetImage(ToBitmapSource(img));
         data.SetData("PNG", new MemoryStream(ImageFiles.EncodePng(img)), false);
-        for (int attempt = 0; ; attempt++)
-        {
-            try { Clipboard.SetDataObject(data, true); return; }
-            catch (System.Runtime.InteropServices.COMException) when (attempt < 4) { Thread.Sleep(60); }
-        }
+        Clipboard.SetDataObject(data, true);   // retries internally while another app holds the clipboard
     }
 
     public static void CopyText(string text)
@@ -84,7 +84,7 @@ internal sealed class WicCodec : IImageCodec
             return dec.Frames.Count == 0 ? null : Bitmaps.FromBitmapSource(dec.Frames[0]);
         }
         catch (Exception e) when (e is NotSupportedException or FileFormatException or ArgumentException or IOException
-                                      or System.Runtime.InteropServices.COMException)
+                                      or System.Runtime.InteropServices.COMException or OverflowException or OutOfMemoryException)
         {
             return null;
         }

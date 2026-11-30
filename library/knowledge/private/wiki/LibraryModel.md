@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[LibraryStore]]"
   - "[[CaptureMeta]]"
@@ -84,6 +84,10 @@ final class LibraryModel: ObservableObject {
 
 - [[Workspace]] creates it with the shared [[LibraryStore]] (`Sources/Pinpoint/MainWindow.swift:19`).
 - [[LibraryView]] renders it; [[TrayView]] observes it (`Sources/Pinpoint/MainWindow.swift:360`).
+
+## Windows
+
+`LibraryModel` in `windows/src/Pinpoint.App/LibraryModel.cs:9-166`.
 
 ## Related
 

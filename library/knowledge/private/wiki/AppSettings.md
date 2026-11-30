@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[ProviderKind]]"
   - "[[ProviderSettings]]"
@@ -94,6 +94,10 @@ Each `@Published` property saves itself to UserDefaults in `didSet` under a key 
 ## Called by
 
 - [[AppDelegate]] (capture options, AI naming), [[EditorModel]] (`redactTerms`, `makeClient`), [[CanvasView]] (`askForContext`, `listenOnPrompt`), [[LibraryModel]], [[SettingsView]], [[AssistantPanel]], [[NotePromptView]] (`activeExternalDictation`), [[SpeechDictation]] (`micUID`, `Sources/Pinpoint/SpeechDictation.swift:60`), [[MainView]].
+
+## Windows
+
+`AppSettings` in `windows/src/Pinpoint.App/AppSettings.cs:9-106`. Preferences live in `settings.json` through [[KeyValueStore]] and keys in [[DpapiSecretStore]]. There is no microphone setting; `DictationSource` is `auto` or `builtin` (`AppSettings.cs:60`).
 
 ## Related
 

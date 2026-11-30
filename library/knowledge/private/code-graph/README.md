@@ -2,12 +2,13 @@
 
 > Category: Code Graph | Version: 1.0 | Date: November 2026 | Status: Active
 
-Entry point for the Pinpoint code graph: what each diagram shows, how it was derived from the source, and how to regenerate it.
+Entry point for the Pinpoint code graph: what each diagram shows, how it was derived from the source, and how to regenerate it. The macOS app (`Sources/`) and the Windows app (`windows/`) are mapped separately.
 
 **Related:**
 - [`module-graph.md`](module-graph.md)
 - [`type-graph.md`](type-graph.md)
 - [`flows.md`](flows.md)
+- [`windows-graph.md`](windows-graph.md)
 - [`../architecture/README.md`](../architecture/README.md)
 - [`../glossary/glossary.md`](../glossary/glossary.md)
 
@@ -23,7 +24,7 @@ Entry point for the Pinpoint code graph: what each diagram shows, how it was der
 | `Sources/` tree | committed tree plus the uncommitted scrolling-capture change below |
 | Working tree | `git status -s -- Sources` lists the scrolling-capture change: modified `AppDelegate.swift` and `SelectionOverlay.swift`, new `ScrollCaptureSession.swift` and `ScrollStitcher.swift`. The diagrams and line numbers include it. |
 
-If `Sources/` changes, regenerate with the commands below and update this table.
+If `Sources/` changes, regenerate with the commands below and update this table. The Windows graph has its own snapshot and derivation notes in [`windows-graph.md`](windows-graph.md#how-it-was-derived).
 
 ## What each diagram shows
 
@@ -32,6 +33,7 @@ If `Sources/` changes, regenerate with the commands below and update this table.
 | [`module-graph.md`](module-graph.md) | Target-level graph from `Package.swift`; file-level flowcharts for inside PinpointCore, inside the app, and app-to-core, each target drawn as a subgraph; a ledger with the symbol and line behind every edge | 3 + 15 + 17 + 25 nodes; 2 + 26 + 38 + 37 edges (101 file edges in total) |
 | [`type-graph.md`](type-graph.md) | Two class diagrams: capture data, editor and app ownership; AI providers (`LLMClient` and its four implementers), the edit agent and on-device analysis | 23 classes and 30 relationships; 30 classes and 37 relationships |
 | [`flows.md`](flows.md) | Four sequence diagrams: capture from hotkey to saved library entry; scrolling capture from pick to stitched image; agent edit from prompt to undoable markup; ChatGPT sign-in with loopback callback through the first model request | 10, 7, 7 and 10 participants |
+| [`windows-graph.md`](windows-graph.md) | The Windows app in `windows/`: project-level graph, where the Windows adapters plug into the core's interfaces, file-level flowcharts inside `Pinpoint.App` and from the app into `Pinpoint.Core`, with an edge ledger; sequence diagrams for capture, scrolling capture and the shared agent loop | 3 + 11 + 16 + 29 nodes; 2 + 7 + 41 + 44 edges; 9, 5 and 5 participants |
 
 The file graph is split into three flowcharts because one diagram with all 32 files and 101 edges is unreadable. The class graph is split in two for the same reason.
 

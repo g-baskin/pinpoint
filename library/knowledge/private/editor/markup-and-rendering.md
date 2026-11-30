@@ -10,6 +10,7 @@ For contributors changing the editor: the markup item data model and its coordin
 - [`../ai/agent-and-providers.md`](../ai/agent-and-providers.md)
 - [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md)
 - [`../glossary/glossary.md`](../glossary/glossary.md)
+- [`../../../../windows/README.md`](../../../../windows/README.md) (Windows app summary)
 - [`../architecture/ADR-1-library-folder-per-capture.md`](../architecture/ADR-1-library-folder-per-capture.md)
 
 ---
@@ -151,3 +152,24 @@ Crop is a non-destructive rectangle in image pixels stored on the model and in `
 | Handoff menu | Copies or exports the handoff text; see [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md) |
 
 JPEG and HEIC use `ImageFiles.write`'s default lossy quality of 0.9 (`Sources/PinpointCore/ImageIO.swift`).
+
+---
+
+## Windows
+
+The markup model is shared: `Annotation`, `AnnotationKind`, the defaults and note numbering (`Notes.Numbers`) are ported to `windows/src/Pinpoint.Core/Annotation.cs`, with the same image-pixel, top-left coordinates and the same stored field names. Rendering, however, lives in the app, because it draws with WPF: `AnnotationRenderer` (`windows/src/Pinpoint.App/Rendering.cs`) builds one WPF visual per item, so the same code paints the canvas and, through `RenderTargetBitmap`, the flattened image (`Flatten`) and the notes panel (`WithNotesPanel`). One renderer still serves both, as on macOS.
+
+| Topic | Windows behaviour | Where |
+|---|---|---|
+| Canvas | `CanvasView`, a WPF `FrameworkElement` in image pixels inside a zooming `CanvasHost` scroll viewer | `windows/src/Pinpoint.App/CanvasView.cs` |
+| Tools and keys | The same thirteen tools and single-key shortcuts; the note tool is labelled "Note pin". Delete or Backspace removes, Escape clears, arrows nudge | `EditorModel.cs:13-31`, `CanvasView.cs:288-295` |
+| Highlight | A translucent fill at 40% alpha instead of a multiply blend, which WPF lacks | `Rendering.cs:173-175` |
+| Blur | Still pixelation: `PixelImage.Pixelated` in the core makes the copy once when the editor opens | `windows/src/Pinpoint.Core/Images.cs:122`, `EditorModel.cs:85` |
+| Text | Drawn in Segoe UI | `Rendering.cs` |
+| Undo | Same snapshot stacks of markup and crop, capped at 200 | `EditorModel.cs:133-160` |
+| Save | `LibraryStore.Save` with the flattened image, then `LibraryChanged` | `EditorModel.cs:312-328` |
+| Copy | Flattened image, with the notes panel by default, as a bitmap plus PNG on the clipboard | `EditorModel.CopyImage`, `Imaging.cs:44-54` |
+| Export | Save dialog for PNG or JPEG (quality 90); no HEIC and no share sheet | `EditorModel.cs:330-354` |
+| Notes | Typed in the `NotePrompt` popup or spoken with Windows speech recognition (`SpeechDictation.cs`), which needs Online speech recognition turned on in Windows privacy settings and uses the default microphone. When the dictation source is Auto and a known dictation app is running, Pinpoint keeps the note box focused for it instead (`ExternalDictation`) | `windows/src/Pinpoint.App/Ui.cs`, `SpeechDictation.cs` |
+
+Editor shortcuts use Ctrl: Ctrl+Z, Ctrl+Y, Ctrl+C, Ctrl+S and Ctrl+Shift+E (`windows/src/Pinpoint.App/MainWindow.cs`).

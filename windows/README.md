@@ -1,6 +1,6 @@
 # Pinpoint for Windows
 
-A Windows version of Pinpoint, built with C# / .NET 8 and WPF. It hasn't been tested on Windows yet, and there's no installer or release download yet.
+A Windows version of Pinpoint, built with C# / .NET 8 and WPF. It hasn't been tested on Windows yet and isn't on the releases page yet.
 
 ## Layout
 
@@ -30,3 +30,7 @@ Changing these paths orphans users' data, so a change needs a migration.
 ## Checks
 
 Install the .NET 8 SDK, then run `windows/scripts/check.sh`, or `dotnet test windows/Pinpoint.Windows.sln`. The repository's `scripts/check.sh` runs it too when .NET is installed.
+
+## Release build
+
+`windows/scripts/release.sh` builds `dist/Pinpoint-Windows-<version>-x64.zip` and `-arm64.zip`, each with a `.sha256` checksum. They're self-contained, so nothing else needs installing. The version comes from `CFBundleShortVersionString` in `Resources/Info.plist`, so both apps share one number. The zips aren't code-signed yet, so SmartScreen warns on first launch; the `READ ME FIRST.txt` inside explains "More info > Run anyway".

@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[ChatMessage]]"
   - "[[ToolSpec]]"
@@ -55,6 +55,10 @@ public struct ChatResponse: Sendable {
 
 - Returned by every [[LLMClient]]: `AnthropicClient.parse`, `OpenAICompatibleClient.parse`, `ChatGPTPlanClient.collect`, `CodexClient.parse`.
 - [[EditAgent]] reads `toolCalls` and `text` each step (`Agent.swift:240-242`).
+
+## Windows
+
+`ChatResponse` record in `windows/src/Pinpoint.Core/LLM.cs:35-41`.
 
 ## Related
 

@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on: []
 used_by:
   - "[[EditorModel]]"
@@ -58,6 +58,10 @@ final class ZoomController: ObservableObject {
 ## Called by
 
 - Owned by [[EditorModel]] as `zoom` (`Sources/Pinpoint/EditorModel.swift:68`); wired and refit by `CanvasScrollView` in [[CanvasView]] (`CanvasView.swift:346-365`); driven by `ZoomControls` in [[TrayView]] (`Sources/Pinpoint/MainWindow.swift:404-417`).
+
+## Windows
+
+No separate type. `CanvasHost` in `windows/src/Pinpoint.App/CanvasView.cs:312-371` zooms the canvas with a layout transform.
 
 ## Related
 

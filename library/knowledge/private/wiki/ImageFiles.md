@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on: []
 used_by:
   - "[[LibraryStore]]"
@@ -62,6 +62,10 @@ public enum ImageFiles {
 - [[LibraryStore]] for originals, renders and thumbnails (`Sources/PinpointCore/Library.swift:60`, `:72`, `:84-85`, `:99-103`).
 - [[EditAgent]], [[Assistants]], [[GuideBuilder]] (`Agent.swift:213`, `Assistants.swift:11`, `:80`).
 - [[EditorModel]] copy and export; [[AppDelegate]] copy after capture and Open Image; [[LibraryModel]] copy; `ShareButton` in [[MainView]].
+
+## Windows
+
+`ImageFiles` in `windows/src/Pinpoint.Core/Images.cs:328-349`, with `PixelImage` (RGBA buffer, `:8-149`), `IImageCodec` (`:150-155`), a dependency-free `PngCodec` (`:157-309`) and `AtomicFile` (`:351-371`). The app swaps in [[WicCodec]] to read every format.
 
 ## Related
 

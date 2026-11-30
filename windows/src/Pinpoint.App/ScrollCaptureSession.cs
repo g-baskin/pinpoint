@@ -57,9 +57,10 @@ internal sealed class ScrollCaptureSession
                 if (!_running) break;
                 Show(step);
             }
-            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+            catch (Exception e)
             {
                 if (!_running) break;
+                PinpointLog.Capture.Error($"scrolling frame failed: {e.Message}");
                 Status($"Capture paused: {e.Message}", warning: true);
             }
             await Task.Delay(80);
@@ -72,8 +73,13 @@ internal sealed class ScrollCaptureSession
         if (_ended) return;
         _ended = true; _running = false;
         Close();
-        if (_loop is not null) await _loop;
-        var image = await Task.Run(_stitcher.MakeImage);
+        PixelImage? image = null;
+        try
+        {
+            if (_loop is not null) await _loop;
+            image = await Task.Run(_stitcher.MakeImage);
+        }
+        catch (Exception e) { PinpointLog.Capture.Error($"stitching failed: {e}"); }
         _completion(image);
     }
 
@@ -125,8 +131,11 @@ internal sealed class ScrollCaptureSession
             WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, Topmost = true,
             ShowInTaskbar = false, ShowActivated = false, ResizeMode = ResizeMode.NoResize, Content = dash, IsHitTestVisible = false,
         };
-        _outline.SourceInitialized += (_, _) => Place(_outline, _region.Inset(-4, -4), clickThrough: true);
-        _outline.Show();
+        var outline = _outline;
+        outline.SourceInitialized += (_, _) => Place(outline, _region.Inset(-4, -4), clickThrough: true);
+        // Moving onto a display with another scale makes WPF resize the window; put it back exactly.
+        outline.DpiChanged += (_, _) => outline.Dispatcher.BeginInvoke(() => Place(outline, _region.Inset(-4, -4), clickThrough: true));
+        outline.Show();
 
         _icon = new TextBlock { FontSize = 18, FontFamily = Ui.SymbolFont, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
         _message = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = 12 };
@@ -142,13 +151,15 @@ internal sealed class ScrollCaptureSession
             SizeToContent = SizeToContent.WidthAndHeight, Background = Brushes.White, BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(1),
             Content = new Border { Padding = new Thickness(14, 10, 14, 10), Child = row }, Title = "Scrolling capture",
         };
-        _panel.Loaded += (_, _) =>
+        var panel = _panel;
+        void PlacePanel()
         {
-            double s = VisualTreeHelper.GetDpi(_panel).DpiScaleX;
-            double w = _panel.ActualWidth * s, h = _panel.ActualHeight * s;
-            Place(_panel, PanelRect(w, h), clickThrough: false);
-        };
-        _panel.Show();
+            double s = VisualTreeHelper.GetDpi(panel).DpiScaleX;
+            Place(panel, PanelRect(panel.ActualWidth * s, panel.ActualHeight * s), clickThrough: false);
+        }
+        panel.Loaded += (_, _) => PlacePanel();
+        panel.DpiChanged += (_, _) => panel.Dispatcher.BeginInvoke(PlacePanel);
+        panel.Show();
     }
 
     /// <summary>Below the region if there's room, else above it, else just inside its bottom edge.</summary>

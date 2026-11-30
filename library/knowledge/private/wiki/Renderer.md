@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[Annotation]]"
   - "[[AnnotationKind]]"
@@ -80,6 +80,10 @@ Internal helpers: `drawBadge`, `setShadow`, `luminance`, `drawText`, `withNSCont
 - [[CaptureService]] `captureAllScreens()` uses `drawImage` (`Sources/Pinpoint/CaptureService.swift:127`).
 - [[Handoff]] `markdown` and `NotesList` in [[PropertiesPanel]] use `noteNumbers` (`Handoff.swift:46`, `Sources/Pinpoint/MainWindow.swift:453`).
 - [[QuickStyle]] `preview(for:size:)` (`Sources/Pinpoint/QuickStyles.swift:65`).
+
+## Windows
+
+`AnnotationRenderer` in `windows/src/Pinpoint.App/Rendering.cs:14-297`, drawing with WPF. Highlights are a translucent wash (40% alpha) because WPF has no multiply blend (`Rendering.cs:173-176`).
 
 ## Related
 

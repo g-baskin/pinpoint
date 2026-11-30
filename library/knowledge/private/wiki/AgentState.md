@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[Annotation]]"
 used_by:
@@ -60,6 +60,10 @@ public struct AgentState: Equatable, Sendable {
 - [[EditorModel]] builds one from the open capture in `runAgent(_:)` (`Sources/Pinpoint/EditorModel.swift:344`).
 - [[AgentToolbox]] holds and mutates it as `state` (`Sources/PinpointCore/Agent.swift:19`).
 - [[EditAgent]] takes it in `run(...)` and returns the edited copy (`Sources/PinpointCore/Agent.swift:211-212`).
+
+## Windows
+
+`AgentState` record in `windows/src/Pinpoint.Core/Agent.cs:6-14`. Same fields, plus the image size it is edited against.
 
 ## Related
 

@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "d4cea7c"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[ScrollStitcher]]"
   - "[[CaptureService]]"
@@ -62,6 +62,10 @@ final class ScrollCaptureSession {
 ## Called by
 
 - [[AppDelegate]] `startScrolling`, after [[SelectionOverlay]] returns `.scrolling`; Control-Shift-5 during a session calls `finish()` (`Sources/Pinpoint/AppDelegate.swift:125`, `:190-203`).
+
+## Windows
+
+`ScrollCaptureSession` in `windows/src/Pinpoint.App/ScrollCaptureSession.cs:11-171`. Its outline and controls are excluded from the frames with `SetWindowDisplayAffinity`, and focus goes back to the scrolled window after the first frame (`ScrollCaptureSession.cs:43-44`, `:115-116`).
 
 ## Related
 

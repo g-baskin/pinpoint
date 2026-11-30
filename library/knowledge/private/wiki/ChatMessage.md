@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[JSONValue]]"
 used_by:
@@ -67,6 +67,10 @@ public struct ChatMessage: Equatable, Sendable {
 
 - [[EditAgent]] builds the conversation (`Agent.swift:236`, `:240`, `:249`); `LLMClient.ask` uses `.user` (`LLM.swift:58`).
 - Encoded by [[AnthropicClient]], [[OpenAICompatibleClient]], [[ChatGPTPlanClient]] and [[CodexClient]].
+
+## Windows
+
+`ChatRole`, `ChatPart` and `ChatMessage` in `windows/src/Pinpoint.Core/LLM.cs:7-30`.
 
 ## Related
 

@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on: []
 used_by:
   - "[[SelectionOverlay]]"
@@ -68,6 +68,10 @@ Internal: `IRect`, `WNode`, `Grid`, `map`, `cuts`, `split`, `componentBoxes` (`U
 ## Called by
 
 - The private `SelectionView` inside [[SelectionOverlay]], for smart selection of panels inside a window; results are cached per window id (`Sources/Pinpoint/SelectionOverlay.swift:86`, `:136-146`).
+
+## Windows
+
+`UIRegionDetector` in `windows/src/Pinpoint.Core/UIRegionDetector.cs:8-182`.
 
 ## Related
 

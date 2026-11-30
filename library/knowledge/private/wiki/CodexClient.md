@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[LLMClient]]"
   - "[[ChatMessage]]"
@@ -69,6 +69,10 @@ public struct CodexClient: LLMClient {
 
 - [[ProviderSettings]] `makeClient` (`.codex`) and `listModels` (`suggestedModels`) (`Sources/PinpointCore/LLM.swift:281-284`, `:297`).
 - [[AppSettings]] `isAIConfigured` calls `locate` (`Sources/Pinpoint/AppSettings.swift:75`).
+
+## Windows
+
+`CodexClient` in `windows/src/Pinpoint.Core/CodexClient.cs:11-232`. `Locate` checks common Windows install folders, then `PATH` with `.exe`, `.cmd` and `.bat` (`CodexClient.cs:19-70`).
 
 ## Related
 

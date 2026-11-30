@@ -10,6 +10,7 @@ For contributors working on on-device intelligence: how Pinpoint reads text and 
 - [`../ai/agent-and-providers.md`](../ai/agent-and-providers.md)
 - [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md)
 - [`../glossary/glossary.md`](../glossary/glossary.md)
+- [`../../../../windows/README.md`](../../../../windows/README.md) (Windows app summary)
 
 ---
 
@@ -140,3 +141,19 @@ It uses a recursive XY-cut on a greyscale copy, downscaled so the longer side is
 3. **Fallback to boxes.** When no full-span cuts exist, `componentBoxes` looks for self-contained blobs (dialogs, cards, text blocks) on a plain background: it finds the dominant grey level, marks 4-pixel cells that differ from it, dilates by one cell, flood-fills connected cells and keeps boxes at least 24 pixels on each side and smaller than 85% of the region, up to the 40 largest.
 
 The result is a tree of `Node`s in source-image pixels. `Node.path(to:)` returns the regions containing a point from the root down to the smallest, which is exactly the list the overlay steps through with the scroll wheel.
+
+---
+
+## Windows
+
+On Windows the analysis logic is shared C# code in `windows/src/Pinpoint.Core` (`Analyzer.cs`, `Sensitive.cs`, `UIRegionDetector.cs`), and only the OCR and face detection come from Windows. The core asks for them through the `IVisionEngine` interface (`Analyzer.cs:17-21`), and the app supplies `WindowsVision` (`windows/src/Pinpoint.App/Imaging.cs:109-150`). Nothing leaves the device.
+
+| Step | macOS | Windows |
+|---|---|---|
+| Text recognition | Vision `VNRecognizeTextRequest` | `Windows.Media.Ocr`, using the user's profile languages and falling back to US English. Images larger than the engine's maximum size are read from a scaled copy and the boxes mapped back. If no OCR language is installed, it returns no text |
+| Face detection | Vision `VNDetectFaceRectanglesRequest` | `Windows.Media.FaceAnalysis.FaceDetector` on a copy at most 2048 pixels on its longer side; nothing if face detection isn't supported |
+| Box for a match | Vision `boundingBox(for:)` | `Analyzer.BoxFor` joins the word boxes the match covers, so "Email: a@b.co" blurs the address and not the label |
+
+`WindowsVision` returns lines with per-word boxes already in image pixels with a top-left origin, so markup needs no conversion. The core also reads very tall images (scrolling captures) in overlapping strips (at least 1200 pixels or one and a half times the width, with 200 pixels of overlap) and keeps from each strip only the lines centred in its own share, because OCR on the whole image would miss small text (`Analyzer.cs:26-50`). Face boxes are grown by the same 15% and 20% as on macOS.
+
+The callers mirror macOS: `AppController.PostProcess` without faces, `EditorModel.StartAnalysis` with faces and the custom redact words, and `EditorModel.RunAgent` if analysis has not finished (`windows/src/Pinpoint.App/AppController.cs:218-265`, `EditorModel.cs:407-427`, `484-518`). `SensitiveDetector`, `Analyzer.Redactions` and `UIRegionDetector` are direct ports covered by `windows/tests/Pinpoint.Core.Tests`; secret-shaped test fixtures there must still be built by concatenation.

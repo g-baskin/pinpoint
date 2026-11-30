@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[EditorModel]]"
   - "[[AppSettings]]"
@@ -65,6 +65,10 @@ struct LogRow: View {
 ## Called by
 
 - [[MainView]] shows it when the sidebar's Assistant tab is selected (`Sources/Pinpoint/MainWindow.swift:198`).
+
+## Windows
+
+The Assistant tab built in `windows/src/Pinpoint.App/MainWindow.cs:175-442`.
 
 ## Related
 

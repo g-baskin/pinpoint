@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[JSONValue]]"
   - "[[LLMError]]"
@@ -82,6 +82,10 @@ Internal: `static func formBody(_ fields: [String: String]) -> Data` and `static
 - [[ChatGPTAccount]] `signIn`, `refresh`, `signOut`, `models` (`ChatGPTPlan.swift:155-248`).
 - [[LoopbackListener]] uses `preferredPort` and `callbackPath` (`ChatGPTPlan.swift:266`, `:310`).
 - [[ChatGPTPlanClient]] uses `apiBase` (`ChatGPTPlan.swift:472`).
+
+## Windows
+
+`ChatGPTOAuth` and `ChatGPTCredentials` in `windows/src/Pinpoint.Core/ChatGPTPlan.cs:15-112`.
 
 ## Related
 

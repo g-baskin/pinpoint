@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[Annotation]]"
   - "[[Analysis]]"
@@ -57,6 +57,10 @@ public enum Handoff {
 ## Called by
 
 - [[EditorModel]] `handoffMarkdown`, `copyHandoff()` and `exportHandoff()` (`Sources/Pinpoint/EditorModel.swift:92-126`), reached from the Handoff menu in [[MainView]] and the "Copy for AI" button in [[PropertiesPanel]].
+
+## Windows
+
+`Handoff` in `windows/src/Pinpoint.Core/Handoff.cs:6-73`.
 
 ## Related
 

@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[EditorModel]]"
   - "[[SpeechDictation]]"
@@ -69,6 +69,10 @@ struct LevelMeter: View {
 ## Called by
 
 - [[CanvasView]] opens it in a popover for a new item (`Sources/Pinpoint/CanvasView.swift:206`), reached through [[EditorModel]] `promptNote(_:autoListen:)`.
+
+## Windows
+
+`NotePrompt` (a WPF `Popup`) in `windows/src/Pinpoint.App/Ui.cs:141-287`. The yes/no reading of the first phrase moved to the core as `NoteAnswer.Interpret` (`windows/src/Pinpoint.Core/NoteAnswer.cs:6-21`). There is no level meter.
 
 ## Related
 

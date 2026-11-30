@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[AppSettings]]"
   - "[[ProviderKind]]"
@@ -71,6 +71,10 @@ Private: `chatGPTModelRow`, `chatGPTRow`, `func loadAutoPicks(refresh: Bool) asy
 ## Called by
 
 - [[AppDelegate]] hosts it in the Settings window (`Sources/Pinpoint/AppDelegate.swift:287`).
+
+## Windows
+
+`SettingsWindow` in `windows/src/Pinpoint.App/SettingsWindow.cs:11-358`.
 
 ## Related
 

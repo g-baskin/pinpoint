@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[Annotation]]"
 used_by:
@@ -73,6 +73,10 @@ public struct CaptureMeta: Codable, Identifiable, Equatable, Sendable {
 - [[LibraryStore]] creates, saves, loads and searches it (`Library.swift:57-119`).
 - [[Handoff]] `markdown(meta:...)` reads name, size, app and summary (`Handoff.swift:45-64`).
 - [[EditorModel]] `meta`; [[Workspace]] `open(meta:image:)`; [[LibraryModel]] `all`; [[AppDelegate]] `finishCapture` and `postProcess`.
+
+## Windows
+
+`CaptureMeta` record in `windows/src/Pinpoint.Core/Library.cs:7-34`. It writes the same `meta.json` format as the macOS app (`windows/README.md`).
 
 ## Related
 

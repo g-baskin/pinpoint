@@ -215,7 +215,16 @@ public sealed class PngCodec : IImageCodec
         s.Write(len);
     }
 
+    private const long MaxPixels = 250_000_000;
+
     public PixelImage? Decode(byte[] data)
+    {
+        // Malformed files must come back as "not an image", never crash the caller.
+        try { return DecodeUnchecked(data); }
+        catch (Exception e) when (e is IndexOutOfRangeException or ArgumentException or OverflowException or OutOfMemoryException) { return null; }
+    }
+
+    private static PixelImage? DecodeUnchecked(byte[] data)
     {
         if (data.Length < 8 || !data.AsSpan(0, 8).SequenceEqual(Signature)) return null;
         int pos = 8, width = 0, height = 0, depth = 0, color = 0;
@@ -230,6 +239,7 @@ public sealed class PngCodec : IImageCodec
             switch (type)
             {
                 case "IHDR":
+                    if (len != 13) return null;
                     width = BinaryPrimitives.ReadInt32BigEndian(body);
                     height = BinaryPrimitives.ReadInt32BigEndian(body[4..]);
                     depth = body[8]; color = body[9];
@@ -245,6 +255,7 @@ public sealed class PngCodec : IImageCodec
         int channels = color switch { 0 => 1, 2 => 3, 3 => 1, 4 => 2, 6 => 4, _ => 0 };
         if (width <= 0 || height <= 0 || channels == 0 || (depth != 8 && depth != 16) || (color == 3 && (depth != 8 || palette is null)))
             return null;
+        if ((long)width * height > MaxPixels) return null;
         int bpp = channels * depth / 8, stride = width * bpp;
         byte[] raw;
         try

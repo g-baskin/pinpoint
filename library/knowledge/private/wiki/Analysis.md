@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[SensitiveRegion]]"
 used_by:
@@ -65,6 +65,10 @@ public struct Analysis: Sendable {
 - [[AppDelegate]] background post-processing uses `fullText` for the capture's OCR text (`Sources/Pinpoint/AppDelegate.swift:207-208`).
 - [[AgentToolbox]] and [[EditAgent]] read `lines` and `sensitive` (`Sources/PinpointCore/Agent.swift:145`, `:196`, `:215-217`).
 - [[Handoff]] takes `[OCRLine]` to describe what markup points at (`Sources/PinpointCore/Handoff.swift:7`, `:31`).
+
+## Windows
+
+`Analysis` and `OcrLine` records in `windows/src/Pinpoint.Core/Analyzer.cs:3-9`. `Analysis.Empty` and `FullText` replace the Swift helpers.
 
 ## Related
 

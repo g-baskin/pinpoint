@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on: []
 used_by:
   - "[[ProviderSettings]]"
@@ -58,6 +58,10 @@ public enum ProviderKind: String, Codable, CaseIterable, Identifiable, Sendable 
 ## Called by
 
 - [[ProviderSettings]] (`LLM.swift:267-293`); [[AppSettings]] `provider`, `providers`, `apiKey(_:)` (`Sources/Pinpoint/AppSettings.swift:10-11`, `:36-41`, `:65-66`); [[SettingsView]] provider picker (`Sources/Pinpoint/SettingsView.swift:22-24`).
+
+## Windows
+
+`ProviderKind` enum and extensions in `windows/src/Pinpoint.Core/LLM.cs:249-295`, same providers.
 
 ## Related
 

@@ -8,6 +8,7 @@ For contributors who need to know which Swift file leans on which before moving 
 - [`type-graph.md`](type-graph.md)
 - [`flows.md`](flows.md)
 - [`README.md`](README.md)
+- [`windows-graph.md`](windows-graph.md) (the Windows app)
 - [`../architecture/ADR-1-library-folder-per-capture.md`](../architecture/ADR-1-library-folder-per-capture.md)
 - [`../architecture/ADR-2-stored-data-identifiers.md`](../architecture/ADR-2-stored-data-identifiers.md)
 

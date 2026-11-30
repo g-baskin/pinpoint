@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "d4cea7c"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on: []
 used_by:
   - "[[ScrollCaptureSession]]"
@@ -64,6 +64,10 @@ public final class ScrollStitcher: @unchecked Sendable {
 ## Tests
 
 `ScrollStitcherTests`: sticky header and footer kept once, a single frame comes back unchanged, and the size limit (`Tests/PinpointCoreTests/ScrollStitcherTests.swift:41`, `:59`, `:67`).
+
+## Windows
+
+`ScrollStitcher` in `windows/src/Pinpoint.Core/ScrollStitcher.cs:7-156`.
 
 ## Related
 

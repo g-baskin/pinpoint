@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on: []
 used_by:
   - "[[AppSettings]]"
@@ -73,6 +73,10 @@ enum AudioInputs {
 - [[NotePromptView]] reads it on appear (`Sources/Pinpoint/NotePrompt.swift:69`).
 - [[SettingsView]] shows the running app and the microphone picker (`Sources/Pinpoint/SettingsView.swift:86`, `:95-96`).
 - [[SpeechDictation]] uses `AudioInputs.device(uid:)` (`Sources/Pinpoint/SpeechDictation.swift:61`).
+
+## Windows
+
+`ExternalDictation` in `windows/src/Pinpoint.App/SpeechDictation.cs:122-140` checks running process names only. There is no microphone list; built-in dictation always uses the default microphone.
 
 ## Related
 

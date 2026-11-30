@@ -52,7 +52,14 @@ internal sealed class SelectionOverlay : System.Windows.Window
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(PlaceExactly);
         PreviewKeyDown += (_, e) => _view.OnKey(e);
         MouseEnter += (_, _) => { if (!IsActive) Activate(); };
-        Closed += (_, _) => _closed = true;
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            // Closed some other way (Alt+F4): count it as Cancel so the other displays' pickers close too.
+            var c = _completion;
+            _completion = null;
+            c?.Invoke(new SelectionResult.Cancelled());
+        };
     }
 
     private void PlaceExactly()

@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "d4cea7c"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[CaptureService]]"
   - "[[UIRegionDetector]]"
@@ -71,6 +71,10 @@ Grouped private view: `private final class SelectionView: NSView` (`SelectionOve
 ## Called by
 
 - [[AppDelegate]] `capture(_:)` creates one per screen and handles the result in `handleSelection` (`Sources/Pinpoint/AppDelegate.swift:145-157`, `:166-188`); `.scrolling` goes to `startScrolling` and a [[ScrollCaptureSession]].
+
+## Windows
+
+`SelectionOverlay`, `SelectionView` and `SelectionResult` in `windows/src/Pinpoint.App/SelectionOverlay.cs:11-440`, one overlay per display over a frozen screenshot. Keys: drag for an area, click for a window or panel, F or Enter for the display, A for all displays, S for scrolling, Esc or right-click to cancel (`SelectionOverlay.cs:21-24`).
 
 ## Related
 

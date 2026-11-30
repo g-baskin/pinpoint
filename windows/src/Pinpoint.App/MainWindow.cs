@@ -65,7 +65,7 @@ internal sealed class MainWindow : Window
         AppSettings.Shared.PropertyChanged += OnSettingsChanged;
         Closed += (_, _) => AppSettings.Shared.PropertyChanged -= OnSettingsChanged;
         PreviewKeyDown += OnShortcut;
-        Closing += (_, _) => ws.SaveCurrent();
+        Closing += (_, _) => { Keyboard.ClearFocus(); ws.SaveCurrent(); };
         Rebuild();
     }
 
@@ -313,10 +313,10 @@ internal sealed class MainWindow : Window
     {
         var name = new TextBox { Text = m.Meta.Name, Margin = new Thickness(0, 2, 0, 4) };
         Ui.AutomationName(name, "Name");
-        name.LostFocus += (_, _) => m.SetName(name.Text.Trim().Length == 0 ? m.Meta.Name : name.Text.Trim());
+        name.LostKeyboardFocus += (_, _) => m.SetName(name.Text.Trim().Length == 0 ? m.Meta.Name : name.Text.Trim());
         var tags = new TextBox { Text = string.Join(", ", m.Meta.Tags), Margin = new Thickness(0, 0, 0, 4), ToolTip = "Tags (comma separated)" };
         Ui.AutomationName(tags, "Tags, comma separated");
-        tags.LostFocus += (_, _) => m.SetTags(tags.Text);
+        tags.LostKeyboardFocus += (_, _) => m.SetTags(tags.Text);
         yield return name;
         yield return tags;
         yield return Ui.Label($"{m.Meta.Width} × {m.Meta.Height} px{(m.Meta.SourceApp is null ? "" : $" • {m.Meta.SourceApp}")}", 11, color: Ui.Muted);
@@ -348,7 +348,7 @@ internal sealed class MainWindow : Window
             var box = new TextBox { Text = a.Note ?? "", TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MaxHeight = 100, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             Ui.AutomationName(box, $"Note {numbers[a.Id]}");
             var id = a.Id;
-            box.LostFocus += (_, _) => m.SetNote(id, box.Text);
+            box.LostKeyboardFocus += (_, _) => m.SetNote(id, box.Text);
             row.Children.Add(badge);
             row.Children.Add(box);
             p.Children.Add(row);
@@ -484,7 +484,7 @@ internal sealed class MainWindow : Window
             };
             Ui.AutomationName(thumb, meta.Name);
             var id = meta.Id;
-            thumb.MouseLeftButtonUp += (_, _) => _ws.Open(id);
+            thumb.MouseLeftButtonUp += (_, _) => { Keyboard.ClearFocus(); _ws.Open(id); };
             thumb.KeyDown += (_, e) => { if (e.Key == Key.Enter) _ws.Open(id); };
             thumb.ContextMenu = CaptureMenu(id, includeOpen: false);
             strip.Children.Add(thumb);
@@ -618,7 +618,8 @@ internal sealed class MainWindow : Window
         var mods = Keyboard.Modifiers;
         if (mods == ModifierKeys.Control && e.Key == Key.O) { AppController.Shared?.OpenImage(); e.Handled = true; return; }
         if (_ws.Editor is not { } m || _ws.CurrentMode != Workspace.Mode.Editor) return;
-        // Leave text editing shortcuts to text boxes.
+        // Save works from anywhere; other shortcuts are left to text boxes.
+        if (mods == ModifierKeys.Control && e.Key == Key.S) { Keyboard.ClearFocus(); m.Save(); e.Handled = true; return; }
         if (Keyboard.FocusedElement is TextBox) return;
         switch (mods, e.Key)
         {

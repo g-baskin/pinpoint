@@ -13,7 +13,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[ChatMessage]]"
   - "[[ToolSpec]]"
@@ -73,6 +73,10 @@ Grouped internal helper: `func perform(_ req: URLRequest, session: URLSession) a
 
 - [[EditAgent]] `send` (`Agent.swift:239`); [[Assistants]] `ask` (`Assistants.swift:12`, `:20`, `:41`).
 - Created by [[ProviderSettings]] `makeClient(apiKey:)` and [[AppSettings]] `makeClient(fast:)`; obtained by [[EditorModel]], [[LibraryModel]], [[AppDelegate]] and [[SettingsView]] (`Test connection` uses `ask`, `Sources/Pinpoint/SettingsView.swift:207`).
+
+## Windows
+
+`ILLMClient` interface and `LLMClientExtensions` in `windows/src/Pinpoint.Core/LLM.cs:44-57`.
 
 ## Related
 

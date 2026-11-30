@@ -4,7 +4,7 @@ title: "Pinpoint code-entity wiki index"
 status: developing
 last_commit_hash: "d4cea7c"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 tags:
   - meta
   - index
@@ -12,7 +12,7 @@ tags:
 
 # Pinpoint code-entity wiki
 
-One page per code entity, grouped by Swift target. Terms follow `library/knowledge/private/glossary/glossary.md`.
+One page per code entity, grouped by Swift target. Pages for ported types have a Windows section naming the C# counterpart in `windows/src/`; Windows-only types are listed below. Terms follow `library/knowledge/private/glossary/glossary.md`.
 
 ## PinpointCore
 
@@ -80,3 +80,12 @@ One page per code entity, grouped by Swift target. Terms follow `library/knowled
 - [[TrayView]]: the recent-captures tray with search and zoom (and `ZoomControls`).
 - [[Workspace]]: state for the single window: editor, library and tray.
 - [[ZoomController]]: zoom commands applied to the canvas scroll view.
+
+## Windows only (Pinpoint.Core and Pinpoint.App)
+
+- [[AppController]]: tray app coordinator: taskbar-corner icon, shortcuts, the capture flow and background naming (and `CaptureMode`, `Program`).
+- [[DpapiSecretStore]]: stores API keys and ChatGPT credentials as DPAPI-encrypted files (and `ISecretStore`, `MemorySecretStore`).
+- [[KeyValueStore]]: persisted settings in `settings.json` (and `AppPaths`).
+- [[RecycleBin]]: sends deleted captures to the Recycle Bin.
+- [[WicCodec]]: Windows Imaging Component image codec (and `WpfTextMeasurer`, `Bitmaps`).
+- [[WindowsVision]]: on-device OCR and face detection behind `IVisionEngine`.

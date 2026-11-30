@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[ChatGPTOAuth]]"
   - "[[LoopbackListener]]"
@@ -90,6 +90,10 @@ Grouped internal type: `struct Registration: Codable { var clientId: String; var
 - [[ProviderSettings]] `makeClient` and `listModels` (`Sources/PinpointCore/LLM.swift:276`, `:296`).
 - [[AppSettings]] `isAIConfigured` and `makeClient(fast:)` (`Sources/Pinpoint/AppSettings.swift:74`, `:86`).
 - [[SettingsView]] sign-in, sign-out and model rows (`Sources/Pinpoint/SettingsView.swift:132-176`).
+
+## Windows
+
+`ChatGPTAccount` in `windows/src/Pinpoint.Core/ChatGPTPlan.cs:113-308`. It stores credentials through [[DpapiSecretStore]] and settings through [[KeyValueStore]] instead of the Keychain, using the same `chatgpt.credentials` and `chatgpt.registration` names (`ChatGPTPlan.cs:118-119`).
 
 ## Related
 

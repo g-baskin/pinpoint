@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[ImageFiles]]"
   - "[[Markdown]]"
@@ -62,6 +62,10 @@ public enum GuideBuilder {
 
 - [[LibraryModel]] `makeGuide()` builds `GuideStep`s from the selected captures in pick order and calls both functions; guides go to `<library root>/Guides` (`Sources/Pinpoint/LibraryView.swift:92-110`).
 - [[Assistants]] `writeGuide(steps:title:)` takes `[GuideStep]` (`Sources/PinpointCore/Assistants.swift:38`).
+
+## Windows
+
+`GuideBuilder` and `GuideStep` in `windows/src/Pinpoint.Core/Assistants.cs:52-98`.
 
 ## Related
 

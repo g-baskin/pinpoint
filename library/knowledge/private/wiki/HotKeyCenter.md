@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on: []
 used_by:
   - "[[AppDelegate]]"
@@ -48,6 +48,10 @@ final class HotKeyCenter {
 ## Called by
 
 - [[AppDelegate]] `applicationDidFinishLaunching` registers ids 1 to 5 for the four capture modes and the library (`Sources/Pinpoint/AppDelegate.swift:26-30`).
+
+## Windows
+
+`HotKeyCenter` in `windows/src/Pinpoint.App/HotKeys.cs:8-52`, using `RegisterHotKey` on a hidden message window. `Register` returns false when another app owns the shortcut, and [[AppController]] reports it (`HotKeys.cs:20-34`).
 
 ## Related
 

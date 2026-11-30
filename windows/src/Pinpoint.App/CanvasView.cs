@@ -252,6 +252,15 @@ internal sealed class CanvasView : FrameworkElement
         Rebuild();
     }
 
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        // Capture lost mid-drag (Alt+Tab, a dialog): drop the unfinished edit.
+        if (_drag is null) return;
+        _drag = null; _preview = null; _cropPreview = null;
+        Rebuild();
+    }
+
     /// <summary>After drawing an arrow or shape, offer to add context (if enabled in Settings).</summary>
     private void AskForContext(Annotation a)
     {
@@ -326,7 +335,6 @@ internal sealed class CanvasHost : ScrollViewer
         canvas.LayoutTransform = _scale;
         canvas.HorizontalAlignment = HorizontalAlignment.Center;
         canvas.VerticalAlignment = VerticalAlignment.Center;
-        canvas.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 0, Opacity = 0.5 };
         Content = canvas;
         SizeChanged += (_, _) => { if (_fitMode) Fit(); };
         Loaded += (_, _) => { Fit(); canvas.Focus(); };

@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[LLMClient]]"
   - "[[AgentToolbox]]"
@@ -66,6 +66,10 @@ public final class EditAgent: @unchecked Sendable {
 ## Called by
 
 - [[EditorModel]] `runAgent(_:)` (`Sources/Pinpoint/EditorModel.swift:345-346`), driven from the [[AssistantPanel]] prompt field.
+
+## Windows
+
+`EditAgent` in `windows/src/Pinpoint.Core/Agent.cs:222-272`, constructed with an `ILLMClient` and `maxSteps` (default 12).
 
 ## Related
 

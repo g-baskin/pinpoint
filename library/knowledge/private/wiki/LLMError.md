@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on: []
 used_by:
   - "[[LLMClient]]"
@@ -57,6 +57,10 @@ public struct LLMError: LocalizedError, Sendable {
 ## Called by
 
 - Thrown across PinpointCore: `perform` in [[LLMClient]], [[ProviderSettings]], [[ChatGPTOAuth]], [[ChatGPTAccount]], [[LoopbackListener]], [[ChatGPTPlanClient]], [[CodexClient]], [[Assistants]]; and by [[AppSettings]] `makeClient(fast:)` (`Sources/Pinpoint/AppSettings.swift:86`).
+
+## Windows
+
+`LLMException` in `windows/src/Pinpoint.Core/LLM.cs:42`: one exception type carrying the user-facing message instead of an error enum.
 
 ## Related
 

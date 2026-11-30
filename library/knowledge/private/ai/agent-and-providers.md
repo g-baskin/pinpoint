@@ -10,6 +10,8 @@ For contributors working on Pinpoint's AI features: the provider-neutral LLMClie
 - [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md)
 - [`../system/system-overview.md`](../system/system-overview.md)
 - [`../glossary/glossary.md`](../glossary/glossary.md)
+- [`../../../../windows/README.md`](../../../../windows/README.md) (Windows app summary)
+- [`../code-graph/windows-graph.md`](../code-graph/windows-graph.md)
 - [`../architecture/ADR-3-chatgpt-app-registration-name.md`](../architecture/ADR-3-chatgpt-app-registration-name.md)
 - [`../architecture/ADR-2-stored-data-identifiers.md`](../architecture/ADR-2-stored-data-identifiers.md)
 
@@ -184,3 +186,21 @@ The Assistant panel also has Auto-redact and Copy text, which are on-device and 
 `Keychain` stores generic passwords under the service `app.pinpoint.apikeys`. API keys use the provider's raw value as the account (`AppSettings.apiKey(_:)` and `setAPIKey`); ChatGPT credentials and registration are JSON strings under `chatgpt.credentials` and `chatgpt.registration`. Setting an empty value deletes the item. Writes report success: `setAPIKey` returns a Bool so Settings can show "Couldn't save the key to Keychain", and `ChatGPTAccount`'s `save(_:)`/`saveRegistration(_:)` return the write's result. The service name is a fixed identifier: changing it orphans saved keys and sign-ins ([ADR-2](../architecture/ADR-2-stored-data-identifiers.md)).
 
 Provider choice, per-provider model and base URL live in UserDefaults; see [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md).
+
+---
+
+## Windows
+
+All of this is shared logic on Windows: `windows/src/Pinpoint.Core` ports the provider clients (`LLM.cs`, `ChatGPTPlan.cs`, `CodexClient.cs`), the agent (`Agent.cs`) and the assistants (`Assistants.cs`), and `windows/tests/Pinpoint.Core.Tests/AgentAndProviderTests.cs` tests them. The protocol is the `ILLMClient` interface (`LLM.cs:44`), and `EditAgent.RunAsync` runs the same loop of up to 12 steps with the same seven `AgentToolbox` tools (`Agent.cs:15`, `222-227`). The editor applies the result the same way: one undo checkpoint if markup or crop changed (`windows/src/Pinpoint.App/EditorModel.cs:484-518`). Tool progress is streamed to the Assistant panel's log through a callback.
+
+What changes on Windows:
+
+| Topic | Windows behaviour |
+|---|---|
+| ChatGPT sign-in | Same OAuth with PKCE, dynamic registration and `127.0.0.1:1455` callback. `LoopbackListener` is a plain `TcpListener` instead of Network.framework (`ChatGPTPlan.cs:309-338`) |
+| Codex CLI | `CodexClient.Locate` also checks the usual Windows install folders for package managers and Node version managers (for example `%APPDATA%\npm`) and every `PATH` folder, accepting `.exe`, `.cmd` and `.bat` (`CodexClient.cs:19-74`) |
+| Key and token storage | `ISecretStore`, implemented by `DpapiSecretStore`: one DPAPI-encrypted file per account under `%LOCALAPPDATA%\Pinpoint\Secrets`. Account names match the Keychain accounts on macOS (`windows/src/Pinpoint.Core/Storage.cs`) |
+| Settings | Provider, models, base URLs, `chatgptHostId` and the model cache live in `settings.json` through `KeyValueStore` |
+| Label sizes | The agent places labels with `TextMetrics.Current`, which the app sets to `WpfTextMeasurer` so sizes match what the editor draws (`windows/src/Pinpoint.App/Imaging.cs:94-106`) |
+
+`AppSettings.MakeClient(fast:)` keeps the macOS rule: with ChatGPT on Auto, background naming uses the fast model (`windows/src/Pinpoint.App/AppSettings.cs:96-105`).

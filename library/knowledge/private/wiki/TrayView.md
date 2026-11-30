@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[Workspace]]"
   - "[[LibraryModel]]"
@@ -58,6 +58,10 @@ struct ZoomControls: View {
 ## Called by
 
 - `EditorBody` and `EmptyEditor` in [[MainView]] (`MainWindow.swift:203`, `:220`).
+
+## Windows
+
+The recent-captures strip in `windows/src/Pinpoint.App/MainWindow.cs:443-514`.
 
 ## Related
 

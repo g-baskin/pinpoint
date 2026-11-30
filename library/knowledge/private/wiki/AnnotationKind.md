@@ -13,7 +13,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on: []
 used_by:
   - "[[Annotation]]"
@@ -65,6 +65,10 @@ public enum AnnotationKind: String, Codable, CaseIterable, Sendable {
 - [[Analyzer]] `redactions(..., style:)` (`Sources/PinpointCore/Analyzer.swift:71`).
 - [[QuickStyle]] `presets(for:)` and `preview(for:size:)`; [[PropertiesPanel]] picks controls per kind (`Sources/Pinpoint/QuickStyles.swift:13`, `:49`, `Sources/Pinpoint/MainWindow.swift:231`).
 - [[Renderer]] and [[Handoff]] switch on it (`Sources/PinpointCore/Renderer.swift:84`, `Sources/PinpointCore/Handoff.swift:9`).
+
+## Windows
+
+`AnnotationKind` enum in `windows/src/Pinpoint.Core/Annotation.cs:42-57`, same cases.
 
 ## Related
 

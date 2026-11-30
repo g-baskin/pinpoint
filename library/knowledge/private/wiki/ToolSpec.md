@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[JSONValue]]"
 used_by:
@@ -52,6 +52,10 @@ public struct ToolCall: Equatable, Sendable { public var id: String; public var 
 
 - [[AgentToolbox]] `tools` defines the seven agent tools (`Sources/PinpointCore/Agent.swift:44-80`).
 - Every [[LLMClient]] `send` takes `[ToolSpec]`; `ChatResponse.toolCalls` returns `[ToolCall]` (`Sources/PinpointCore/LLM.swift:40-42`), which [[EditAgent]] executes.
+
+## Windows
+
+`ToolSpec` and `ToolCall` records in `windows/src/Pinpoint.Core/LLM.cs:31-33`.
 
 ## Related
 

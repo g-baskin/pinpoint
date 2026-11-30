@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "d4cea7c"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[LibraryStore]]"
   - "[[Workspace]]"
@@ -109,6 +109,10 @@ app.run()
 ## Called by
 
 - `main.swift`; [[MainView]] (`TopBar`, `EmptyEditor`) and [[AssistantPanel]] through `AppDelegate.shared` (`Sources/Pinpoint/MainWindow.swift:82-91`, `:215`, `Sources/Pinpoint/EditorView.swift:71`); [[MainWindowController]] `windowWillClose` (`MainWindow.swift:439`).
+
+## Windows
+
+[[AppController]] (`windows/src/Pinpoint.App/AppController.cs`) with `Program.cs`. Pinpoint runs from the taskbar-corner icon; shortcuts are Ctrl+Shift+1 to 5 and Ctrl+Shift+L, and a second launch brings the running copy forward.
 
 ## Related
 

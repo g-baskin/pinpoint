@@ -2,7 +2,7 @@
 
 > Category: System | Version: 1.0 | Date: November 2026 | Status: Active
 
-For contributors new to Pinpoint: how the two Swift targets divide the work, how the app starts and lives in the menu bar, and how the single main window, menus and global hotkeys connect to the rest of the system.
+For contributors new to Pinpoint: how the two Swift targets divide the work, how the app starts and lives in the menu bar, and how the single main window, menus and global hotkeys connect to the rest of the system. The last section covers the same ground for the Windows app in `windows/`.
 
 **Related:**
 - [`../capture/capture-pipeline.md`](../capture/capture-pipeline.md)
@@ -10,6 +10,8 @@ For contributors new to Pinpoint: how the two Swift targets divide the work, how
 - [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md)
 - [`../ai/agent-and-providers.md`](../ai/agent-and-providers.md)
 - [`../glossary/glossary.md`](../glossary/glossary.md)
+- [`../../../../windows/README.md`](../../../../windows/README.md) (Windows app summary)
+- [`../code-graph/windows-graph.md`](../code-graph/windows-graph.md)
 - [`../architecture/ADR-2-stored-data-identifiers.md`](../architecture/ADR-2-stored-data-identifiers.md)
 
 ---
@@ -141,3 +143,67 @@ The **main menu** (`buildMainMenu`) is the standard app menu bar visible while a
 ## Stored identifiers
 
 The bundle id, the Keychain service and the library root name where users' data lives. Changing any of them needs a launch-time migration before `AppDelegate` creates the `LibraryStore`; see [ADR-2](../architecture/ADR-2-stored-data-identifiers.md). The capture flow is described next in [`../capture/capture-pipeline.md`](../capture/capture-pipeline.md).
+
+---
+
+## Windows
+
+A Windows version of Pinpoint lives in `windows/`, written in C# for .NET 8 with WPF. It has not been tested on Windows yet and has no installer (`windows/README.md`). It mirrors the macOS split: `windows/src/Pinpoint.Core` is a port of `PinpointCore` with no Windows-only dependencies, so it builds and is tested on any OS (`windows/tests/Pinpoint.Core.Tests`, xUnit), and `windows/src/Pinpoint.App` is the WPF app that references it (`Pinpoint.App.csproj`). The app targets `net8.0-windows10.0.19041.0`, so it runs on Windows 10 version 2004 or later, and compiles elsewhere through `EnableWindowsTargeting`.
+
+```mermaid
+flowchart TD
+    subgraph winApp [Pinpoint.App WPF]
+        program[Program.Main] --> controller[AppController]
+        controller --> tray[NotifyIcon tray menu]
+        controller --> winHotKeys[HotKeyCenter]
+        controller --> screenCapture[ScreenCapture GDI]
+        controller --> winOverlay[SelectionOverlay]
+        controller --> winWorkspace[Workspace]
+        winWorkspace --> winMain[MainWindow]
+        winWorkspace --> winEditor[EditorModel]
+        winWorkspace --> winLibrary[LibraryModel]
+        adapters[WicCodec, WpfTextMeasurer, WindowsVision]
+        winSettings[AppSettings]
+    end
+    subgraph winCore [Pinpoint.Core]
+        coreShared[Annotation, Analyzer, SensitiveDetector, UIRegionDetector, ScrollStitcher]
+        coreAi[ILLMClient providers, EditAgent, Assistants]
+        coreStore[LibraryStore, KeyValueStore, DpapiSecretStore]
+        corePorts[IImageCodec, ITextMeasurer, IVisionEngine]
+    end
+    program --> adapters
+    adapters --> corePorts
+    winEditor --> coreShared
+    winEditor --> coreAi
+    winLibrary --> coreStore
+    winSettings --> coreStore
+```
+
+The main differences from the macOS layout:
+
+| Concern | macOS | Windows |
+|---|---|---|
+| Entry point | `main.swift` and `AppDelegate` | `Program.Main` (`windows/src/Pinpoint.App/Program.cs`) and `AppController` (`AppController.cs`) |
+| Lives in | Menu bar status item | Taskbar-corner (notification area) icon, a WinForms `NotifyIcon` |
+| Second launch | Reopen event | A named mutex keeps one copy running; a second launch signals an event so the running copy shows its window, then exits (`Program.cs:14-21`, `40-45`) |
+| Global hotkeys | Carbon `RegisterEventHotKey` | Win32 `RegisterHotKey` on a hidden message window (`HotKeys.cs`) |
+| Rendering | `Renderer` in the core | `AnnotationRenderer` in the app (`Rendering.cs`), because it draws with WPF |
+| Settings and secrets | UserDefaults and Keychain | `settings.json` and DPAPI-encrypted files under `%LOCALAPPDATA%\Pinpoint` (`windows/src/Pinpoint.Core/Storage.cs`) |
+
+### Start-up
+
+`Program.Main` checks the single-instance mutex, turns on file logging, plugs the Windows pieces into the core (`ImageFiles.Codec = new WicCodec()`, `TextMetrics.Current = new WpfTextMeasurer()`), routes unhandled exceptions to the log and an error box, and runs a WPF `Application` with `ShutdownMode.OnExplicitShutdown`, so closing the window does not quit. `AppController.Start` then shows the tray icon (double-click opens Pinpoint), registers the shortcuts and opens the main window. Disposing the controller at exit saves the open capture (`Workspace.SaveCurrent`), unregisters the hotkeys and removes the tray icon.
+
+The tray menu lists the five capture modes, Open Pinpoint, Open Image, Library, Settings, Open Log Folder and Quit. When a capture does not open the editor, or some shortcuts could not be registered, the tray shows a balloon notification instead of an alert; clicking the "Captured" balloon opens that capture.
+
+### Shortcuts
+
+Windows uses Ctrl where macOS uses Control: Ctrl+Shift+1 to 5 for the capture modes and Ctrl+Shift+L for the library (`AppController.cs:47-55`). If another app already owns one, `HotKeyCenter.Register` logs it and returns false, and the user is told to use the tray icon instead.
+
+### Main window
+
+`MainWindow` (`MainWindow.cs`) plays the part of `MainView`: a Capture menu button, editor and library modes, the tool strip and the editor actions, with the editor's keyboard shortcuts using Ctrl (Ctrl+Z, Ctrl+Y, Ctrl+C, Ctrl+S, Ctrl+Shift+E, Ctrl+O). `Workspace` (in `LibraryModel.cs`) behaves like the macOS one: one open capture at a time, saving the previous one before opening another, and closing the editor when its capture is deleted.
+
+### Stored locations
+
+The library root (`%USERPROFILE%\Pictures\Pinpoint`), `%LOCALAPPDATA%\Pinpoint\settings.json`, the `Secrets` folder and the single-instance name are the Windows counterparts of the identifiers in ADR-2. Changing them orphans users' data, so a change needs a migration (`windows/README.md`, `AppPaths` in `Storage.cs`).

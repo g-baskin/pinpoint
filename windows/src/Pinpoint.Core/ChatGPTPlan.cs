@@ -199,7 +199,7 @@ public sealed class ChatGPTAccount(ISecretStore secrets, KeyValueStore settings)
             throw new LLMException("ChatGPT sign-in returned no tokens.");
         var scopes = (tok["scope"]?.StringValue ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var claims = ChatGPTOAuth.JwtClaims(idToken);
-        if (claims?["nonce"]?.StringValue is { } n && n != nonce) throw new LLMException("ChatGPT sign-in failed a security check (nonce). Try again.");
+        if (claims?["nonce"]?.StringValue != nonce) throw new LLMException("ChatGPT sign-in failed a security check (nonce). Try again.");
         if (!scopes.Contains(ChatGPTOAuth.PlanScope)) throw new LLMException("Signed in, but “Use your ChatGPT plan” wasn't allowed. Sign in again and allow it.");
         var creds = new ChatGPTCredentials
         {
@@ -330,6 +330,8 @@ internal sealed class LoopbackListener : IDisposable
             var l = new TcpListener(IPAddress.Loopback, port);
             try
             {
+                // Stop another local process from binding the same port and receiving the sign-in code.
+                l.ExclusiveAddressUse = true;
                 l.Start();
                 return new LoopbackListener(l, expectedState);
             }
@@ -559,7 +561,7 @@ public sealed class ChatGPTPlanClient(string model, ChatGPTAccount? account = nu
         };
         req.Headers.TryAddWithoutValidation("Accept", "text/event-stream");
         req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {token}");
-        req.Headers.TryAddWithoutValidation("User-Agent", "Pinpoint/0.1 (Windows)");
+        req.Headers.TryAddWithoutValidation("User-Agent", $"Pinpoint/{typeof(ChatGPTPlanClient).Assembly.GetName().Version?.ToString(3) ?? "0"} (Windows)");
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(300));
         try

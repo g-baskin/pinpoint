@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[CaptureMeta]]"
   - "[[ImageFiles]]"
@@ -89,6 +89,10 @@ Internal: `func writeThumb(_ image: CGImage, id: UUID) throws` (480 px JPEG at q
 - [[LibraryModel]] `loadAll`, `search`, `thumbURL`, `bestImage`, `bestURL`, `delete`, `meta`, `original`, `writeMeta` (`Sources/Pinpoint/LibraryView.swift:24-110`).
 - [[EditorModel]] `save`, `writeMeta`, `renderedURL` (`Sources/Pinpoint/EditorModel.swift:93`, `:251`, `:280`).
 - [[SettingsView]] shows `defaultRoot.path` (`Sources/Pinpoint/SettingsView.swift:110`).
+
+## Windows
+
+`LibraryStore` in `windows/src/Pinpoint.Core/Library.cs:37-137`. Default root is `%USERPROFILE%\Pictures\Pinpoint` (`Library.cs:45-54`). `Delete` sends the folder to the Recycle Bin through [[RecycleBin]] (`Library.cs:60`, `:123`). Writes are atomic (`AtomicFile`).
 
 ## Related
 

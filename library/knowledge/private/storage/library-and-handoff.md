@@ -2,7 +2,7 @@
 
 > Category: Storage | Version: 1.0 | Date: November 2026 | Status: Active
 
-For contributors touching anything Pinpoint writes to disk: the library's folder-per-capture layout and search, the guide folders GuideBuilder produces, handoff text and export folders, and the settings kept in UserDefaults.
+For contributors touching anything Pinpoint writes to disk: the library's folder-per-capture layout and search, the guide folders GuideBuilder produces, handoff text and export folders, the settings kept in UserDefaults, and where the Windows app keeps the same data.
 
 **Related:**
 - [`../editor/markup-and-rendering.md`](../editor/markup-and-rendering.md)
@@ -10,6 +10,7 @@ For contributors touching anything Pinpoint writes to disk: the library's folder
 - [`../ai/agent-and-providers.md`](../ai/agent-and-providers.md)
 - [`../analysis/analysis-and-redaction.md`](../analysis/analysis-and-redaction.md)
 - [`../glossary/glossary.md`](../glossary/glossary.md)
+- [`../../../../windows/README.md`](../../../../windows/README.md) (Windows app summary)
 - [`../architecture/ADR-1-library-folder-per-capture.md`](../architecture/ADR-1-library-folder-per-capture.md)
 - [`../architecture/ADR-2-stored-data-identifiers.md`](../architecture/ADR-2-stored-data-identifiers.md)
 
@@ -169,3 +170,40 @@ The two image-copy items in the same menu copy pictures, not text; see [`../edit
 | `customRedactTerms` | String | Empty | Comma or newline separated words auto-redact always covers |
 
 `Sources/PinpointCore/ChatGPTPlan.swift` adds `chatgptHostId` (stable sign-in host id) and `chatgptModelCache` with `chatgptModelCacheDate` (the plan's model list, cached for a day). The main window's frame is saved by AppKit under the autosave name `PinpointMain` (`Sources/Pinpoint/MainWindow.swift`).
+
+---
+
+## Windows
+
+The Windows app keeps the same folder-per-capture library in C# (`windows/src/Pinpoint.Core/Library.cs`), and its `meta.json` uses the same format as the macOS app, so the field names above are a stored format on both platforms (`StoreJson` in `Json.cs` writes upper-case UUIDs and ISO 8601 dates).
+
+```
+%USERPROFILE%\Pictures\Pinpoint\
+  <UUID>\
+    original.png
+    rendered.png
+    thumb.png        long edge at most 480 px (PNG, not JPEG)
+    meta.json
+  Guides\
+    <title> <timestamp>\  guide.md, guide.html, images\step-N.png
+```
+
+| Topic | Windows behaviour | Where |
+|---|---|---|
+| Library root | The Pictures folder, falling back to `%USERPROFILE%\Pictures`, plus `Pinpoint` | `LibraryStore.DefaultRoot`, `Library.cs:45-54` |
+| Thumbnail | `thumb.png` instead of `thumb.jpg` | `Library.cs:67`, `98` |
+| Delete | Moves the folder to the Recycle Bin with `SHFileOperation`; off Windows (tests), into a `.trash` folder under the root. The library reports "Moved N to the Recycle Bin" | `RecycleBin` in `Storage.cs:193-238`, `LibraryModel.Delete` |
+| Image files | Encoded and decoded through `IImageCodec`; the app plugs in `WicCodec` (Windows Imaging Component), and the core has a plain PNG codec for tests. Writes are atomic (`AtomicFile`) | `Images.cs`, `windows/src/Pinpoint.App/Imaging.cs:67-92` |
+| Library view model | `LibraryModel` reloads, searches with the shared `LibraryStore.Search`, keeps selection order for guides and runs Auto-name | `windows/src/Pinpoint.App/LibraryModel.cs` |
+| Guides | `GuideBuilder.Write` is shared; the app opens `guide.html` in the default browser and selects `guide.md` in File Explorer | `LibraryModel.MakeGuide` |
+| Handoff | `Handoff.Markdown` is shared. Copy for AI agent, Copy file path and Export handoff folder work as on macOS; the export folder is revealed in File Explorer | `windows/src/Pinpoint.App/EditorModel.cs:365-402` |
+
+### Settings, secrets and logs
+
+| macOS | Windows |
+|---|---|
+| UserDefaults | `%LOCALAPPDATA%\Pinpoint\settings.json`, a JSON object written atomically on every change by `KeyValueStore` (`Storage.cs:20-63`) |
+| Keychain service `app.pinpoint.apikeys` | `%LOCALAPPDATA%\Pinpoint\Secrets\<account>.bin`, one file per key or token, each encrypted with Windows DPAPI for the current Windows account (`DpapiSecretStore`, `Storage.cs:95-144`). Credential Manager is not used because sign-in tokens exceed its size limit |
+| Unified logging | `%LOCALAPPDATA%\Pinpoint\Logs\pinpoint.log`, rolled over to `pinpoint.log.1` past 2 MB (`windows/src/Pinpoint.Core/Log.cs`); the tray menu's Open Log Folder opens it |
+
+`AppSettings` (`windows/src/Pinpoint.App/AppSettings.cs`) uses the same key names as the macOS table, with two differences: there is no `micUID` (Windows dictation always uses the default microphone) and `dictationSource` is `auto` or `builtin`. API keys use the provider's raw value as the account name, and ChatGPT sign-in uses `chatgpt.credentials` and `chatgpt.registration`, as on macOS. These paths are fixed identifiers like those in [ADR-2](../architecture/ADR-2-stored-data-identifiers.md): changing them needs a migration.

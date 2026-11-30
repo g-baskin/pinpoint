@@ -10,6 +10,8 @@ For contributors working on taking screenshots: how a capture request becomes an
 - [`../editor/markup-and-rendering.md`](../editor/markup-and-rendering.md)
 - [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md)
 - [`../glossary/glossary.md`](../glossary/glossary.md)
+- [`../../../../windows/README.md`](../../../../windows/README.md) (Windows app summary)
+- [`../code-graph/windows-graph.md`](../code-graph/windows-graph.md)
 - [`../architecture/ADR-2-stored-data-identifiers.md`](../architecture/ADR-2-stored-data-identifiers.md)
 
 ---
@@ -211,3 +213,38 @@ sequenceDiagram
 4. **Background naming.** `postProcess` runs a detached utility-priority task: OCR without face detection, an offline name from the first meaningful text line, and optionally an AI name and tags. When it finishes on the main actor it does not clobber edits: if the capture is open, it only replaces the name if the user has not changed it and only sets tags if there are none, then writes the editor's meta (otherwise its own result) with a single `writeMeta`. A client, AI naming or write failure is logged with `PinpointLog` instead of being dropped silently; OCR failure still yields an empty analysis.
 
 Settings and their defaults live in `Sources/Pinpoint/AppSettings.swift`; see [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md). Editing the capture is covered in [`../editor/markup-and-rendering.md`](../editor/markup-and-rendering.md).
+
+---
+
+## Windows
+
+The Windows app follows the same flow, with the same five capture modes, the same frozen-screen overlay and the same `finishCapture` steps, but it captures with GDI and needs no permission at all (`windows/src/Pinpoint.App/ScreenCapture.cs`). The flow lives in `AppController.Capture`, `OnSelection` and `Finish` (`windows/src/Pinpoint.App/AppController.cs:92-215`).
+
+### Taking the picture
+
+The app is per-monitor DPI aware (`app.manifest`), so every rectangle in `ScreenCapture` is in physical pixels in virtual-screen coordinates.
+
+| macOS | Windows (`ScreenCapture.cs`) |
+|---|---|
+| `captureScreen` with ScreenCaptureKit | `CaptureMonitor`: `BitBlt` with `CAPTUREBLT` from the screen device context over the monitor's bounds |
+| `captureAllScreens` draws each display into one bitmap | `CaptureAll`: one `BitBlt` of the whole virtual screen, laid out as in Windows display settings; gaps between displays stay black |
+| `captureWindow` with a desktop-independent filter | `CaptureWindow`: `PrintWindow` with `PW_RENDERFULLCONTENT`, cropped from the window rect (which includes an invisible resize border) to the visible frame. It returns nothing if the result is all black, which some GPU-drawn apps produce, and the caller then crops the frozen screen instead |
+| `visibleWindows` from `CGWindowListCopyWindowInfo` | `VisibleWindows`: `EnumWindows`, front to back, skipping hidden, minimised, tool, cloaked, untitled and Pinpoint's own windows and anything 40 pixels or smaller; the frame comes from DWM's extended frame bounds |
+
+The source app name for a capture is the foreground window's process description, or its process name (`ForegroundAppName`). Screen captures run on a background task so the UI stays responsive.
+
+### Overlay
+
+`SelectionOverlay` (`windows/src/Pinpoint.App/SelectionOverlay.cs`) is a borderless, topmost WPF window per display, placed with `SetWindowPos` in physical pixels and placed again if Windows changes its DPI. The one under the mouse gets keyboard focus. Input, results (`SelectionResult.Region`, `Window`, `AllScreens`, `Scrolling`, `Cancelled`), smart selection with `UIRegionDetector` (cached per window handle) and title cleaning (`SafeLabel`) match the macOS overlay. For "All screens" picked from the overlay, the app waits 120 ms so the overlays are gone before grabbing the live screens.
+
+### Scrolling capture
+
+`ScrollCaptureSession` (`windows/src/Pinpoint.App/ScrollCaptureSession.cs`) works like the macOS session and uses the same shared `ScrollStitcher` from the core (`windows/src/Pinpoint.Core/ScrollStitcher.cs`). It grabs the area with `CaptureRect` about every 80 ms, keeps its dashed outline and control panel out of the frames with `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`, makes the outline click-through and the panel non-activating, and hands focus back to the window that was in front with `SetForegroundWindow`. The scrollbar margin is 20 pixels times the display's scale. Ctrl+Shift+5 or Done finishes; other capture shortcuts wait until the session ends.
+
+### Permission
+
+There is no Screen Recording step on Windows. A capture that fails shows "Couldn't capture the screen" with the error message and is logged. There is no relaunch helper.
+
+### After a capture
+
+`Finish` saves with `LibraryStore.Create`, raises `LibraryChanged`, copies the image as a bitmap plus PNG (retrying while another app holds the clipboard), and opens the editor. If the editor setting is off, it shows a tray balloon instead. Auto-redact on capture waits for the editor's `AnalysisReady` event rather than polling. `PostProcess` then runs OCR and optional AI naming on a background task and merges the result on the UI thread without overwriting the user's edits, as on macOS.

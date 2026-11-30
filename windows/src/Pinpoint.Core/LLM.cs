@@ -57,7 +57,8 @@ public static class LLMClientExtensions
 
 public static class SharedHttp
 {
-    public static HttpClient Client { get; } = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+    // No automatic redirects: .NET drops Authorization on a redirect but not x-api-key, which would leak to the new host.
+    public static HttpClient Client { get; } = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false })
     {
         Timeout = Timeout.InfiniteTimeSpan,
     };
@@ -307,6 +308,16 @@ public sealed record ProviderSettings
         Kind = kind; Model = model ?? kind.DefaultModel(); BaseUrl = baseUrl ?? kind.DefaultBaseUrl();
     }
 
+    /// <summary>A usable provider URL: https anywhere, or plain http only to this PC (where Ollama and LM Studio run) when a key would be sent.</summary>
+    internal static Uri ValidBaseUrl(string baseUrl, string apiKey)
+    {
+        if (!Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out var url) || (url.Scheme != "http" && url.Scheme != "https"))
+            throw new LLMException("Invalid base URL");
+        if (url.Scheme == "http" && apiKey.Length > 0 && !url.IsLoopback)
+            throw new LLMException("Use an https:// base URL so your API key isn't sent unencrypted (plain http is only allowed for this PC).");
+        return url;
+    }
+
     public ILLMClient MakeClient(string apiKey)
     {
         if (Kind == ProviderKind.Chatgpt)
@@ -321,8 +332,7 @@ public sealed record ProviderSettings
                 "Couldn't find the Codex CLI. Install it (npm i -g @openai/codex), run `codex login` and choose “Sign in with ChatGPT”, or set its path in Settings.");
             return new CodexClient(exe, Model.Trim());
         }
-        if (!Uri.TryCreate(BaseUrl.Trim(), UriKind.Absolute, out var url) || (url.Scheme != "http" && url.Scheme != "https"))
-            throw new LLMException("Invalid base URL");
+        var url = ValidBaseUrl(BaseUrl, apiKey);
         if (Model.Trim().Length == 0) throw new LLMException("Choose a model in Settings");
         if (Kind.NeedsKey() && apiKey.Length == 0) throw new LLMException($"Add your {Kind.DisplayName()} API key in Settings");
         return Kind == ProviderKind.Anthropic ? new AnthropicClient(apiKey, Model, url) : new OpenAICompatibleClient(apiKey, Model, url);
@@ -332,7 +342,7 @@ public sealed record ProviderSettings
     {
         if (Kind == ProviderKind.Chatgpt) return await ChatGPTAccount.Shared.ModelsAsync(ct).ConfigureAwait(false);
         if (Kind == ProviderKind.Codex) return [.. CodexClient.SuggestedModels];
-        if (!Uri.TryCreate(BaseUrl, UriKind.Absolute, out var b)) throw new LLMException("Invalid base URL");
+        var b = ValidBaseUrl(BaseUrl, apiKey);
         using var req = new HttpRequestMessage(HttpMethod.Get, SharedHttp.Append(b, Kind == ProviderKind.Anthropic ? "v1/models" : "models"));
         if (Kind == ProviderKind.Anthropic)
         {

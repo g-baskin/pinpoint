@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[AppSettings]]"
   - "[[ExternalDictation]]"
@@ -66,6 +66,15 @@ final class SpeechDictation: ObservableObject {
 ## Called by
 
 - [[NotePromptView]] observes `SpeechDictation.shared` and calls `start` and `stop` (`Sources/Pinpoint/NotePrompt.swift:8`, `:117-137`).
+
+## Windows
+
+`SpeechDictation` in `windows/src/Pinpoint.App/SpeechDictation.cs:9-119` uses Windows speech recognition (`Windows.Media.SpeechRecognition`) in a continuous session.
+
+- It needs Online speech recognition turned on in Windows privacy settings and always uses the default microphone; the error text points to the setting or to Win+H voice typing (`SpeechDictation.cs:66-75`).
+- No `level` or `authorize()`; it publishes `IsListening` and `LastError` only.
+- Initial silence timeout is 8 s; the session stops after `stopAfterSilence`, or 2 minutes when none is given (`SpeechDictation.cs:43-44`).
+- Hypotheses and final results are joined into one running transcript for `onUpdate` (`SpeechDictation.cs:45-54`).
 
 ## Related
 

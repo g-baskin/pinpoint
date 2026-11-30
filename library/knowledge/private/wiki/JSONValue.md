@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on: []
 used_by:
   - "[[ToolSpec]]"
@@ -84,6 +84,10 @@ public func extractJSONObject(from text: String) -> JSONValue?
 - [[ToolSpec]] `parameters` and every tool schema in [[AgentToolbox]].
 - Request and response encoding in [[AnthropicClient]], [[OpenAICompatibleClient]], [[ChatGPTPlanClient]], [[ChatGPTOAuth]] and [[CodexClient]].
 - `extractJSONObject`: [[Assistants]] `nameAndTags` and [[CodexClient]] `parse` (`Assistants.swift:30`, `CodexClient.swift:76`).
+
+## Windows
+
+`JsonValue` in `windows/src/Pinpoint.Core/Json.cs:12-221`, with `StoreJson` options for on-disk files (`:249-268`).
 
 ## Related
 

@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on: []
 used_by:
   - "[[ChatGPTAccount]]"
@@ -64,6 +64,10 @@ public enum ModelPicker {
 - [[ProviderSettings]] `makeClient` (`Sources/PinpointCore/LLM.swift:278`); [[ProviderKind]] `.chatgpt` default model is `"auto"` (`LLM.swift:253`).
 - [[AppSettings]] init migration and `makeClient(fast:)` (`Sources/Pinpoint/AppSettings.swift:44`, `:85-87`).
 - [[SettingsView]] model picker and auto-pick labels (`Sources/Pinpoint/SettingsView.swift:122-144`).
+
+## Windows
+
+`ModelPicker` in `windows/src/Pinpoint.Core/ChatGPTPlan.cs:605-654`.
 
 ## Related
 

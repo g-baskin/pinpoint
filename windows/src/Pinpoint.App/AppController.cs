@@ -168,7 +168,16 @@ internal sealed class AppController : IDisposable
         session = new ScrollCaptureSession(region, monitor, frontWindow, async image =>
         {
             if (ReferenceEquals(_scrollSession, session)) _scrollSession = null;
-            if (image is not null) await Finish(image, app); else _capturing = false;
+            try
+            {
+                if (image is not null) await Finish(image, app); else _capturing = false;
+            }
+            catch (Exception e)
+            {
+                _capturing = false;
+                PinpointLog.Capture.Error($"scrolling capture failed: {e}");
+                ShowError("Couldn't finish the scrolling capture", e.Message);
+            }
         });
         _scrollSession = session;
         try { await session.StartAsync(); }
@@ -227,7 +236,7 @@ internal sealed class AppController : IDisposable
         var originalName = meta.Name;
         _ = Task.Run(async () =>
         {
-            if (Library.Meta(meta.Id) is not { } m) return;
+            var m = meta.DeepCopy();
             Analysis analysis;
             try { analysis = Analyzer.Analyze(Vision, image, faces: false); }
             catch (Exception e) { PinpointLog.Capture.Error($"OCR failed: {e.Message}"); analysis = Analysis.Empty; }
@@ -247,15 +256,20 @@ internal sealed class AppController : IDisposable
             }
             _ = Application.Current.Dispatcher.BeginInvoke(() =>
             {
-                // Don't clobber edits the user made in an open editor meanwhile.
-                var toWrite = m;
+                // Re-read what's on disk now: the user may have saved markup, renamed or deleted the capture meanwhile.
+                if (Library.Meta(m.Id) is not { } fresh) return;
+                if (fresh.Name == originalName) fresh.Name = m.Name;
+                if (fresh.Tags.Count == 0) fresh.Tags = m.Tags;
+                fresh.OcrText = m.OcrText;
+                fresh.AiNamed |= m.AiNamed;
+                var toWrite = fresh;
                 if (Workspace.Editor is { } ed && ed.Meta.Id == m.Id)
                 {
                     if (ed.Meta.Name == originalName) ed.SetName(m.Name);
                     if (ed.Meta.Tags.Count == 0) ed.SetTags(string.Join(", ", m.Tags));
                     ed.Meta.OcrText = m.OcrText;
-                    ed.Meta.AiNamed = m.AiNamed;
-                    toWrite = ed.Meta with { Annotations = ed.Meta.Annotations };
+                    ed.Meta.AiNamed |= m.AiNamed;
+                    toWrite = fresh with { Name = ed.Meta.Name, Tags = [.. ed.Meta.Tags] };
                 }
                 try { Library.WriteMeta(toWrite); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { PinpointLog.Storage.Error($"couldn't save capture info: {e.Message}"); }
@@ -344,8 +358,12 @@ internal sealed class AppController : IDisposable
     public static void ShowError(string title, string message) =>
         MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
 
+    private bool _disposed;
+
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
         Workspace.SaveCurrent();
         _hotKeys.Dispose();
         _tray.Visible = false;

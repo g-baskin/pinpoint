@@ -496,14 +496,18 @@ internal sealed class EditorModel : Observable
                 analysis = await Task.Run(() => Pinpoint.Core.Analyzer.Analyze(vision, img, customTerms: terms), ct);
                 Analysis = analysis;
             }
-            var state = new AgentState([.. Annotations], Crop, Meta.Name, [.. Meta.Tags], ImageSize);
+            var snapshot = Annotations.ToList();
+            var state = new AgentState([.. snapshot], Crop, Meta.Name, [.. Meta.Tags], ImageSize);
             var dispatcher = Application.Current.Dispatcher;
             var result = await Task.Run(() => new EditAgent(c).RunAsync(text, Base, analysis, state, Color,
                 e => dispatcher.BeginInvoke(() => Log.Add(new LogEntry(LogRole.Tool, e))), ct), ct);
-            if (!result.State.Annotations.SequenceEqual(Annotations) || result.State.Crop != Crop)
+            // Keep anything the user drew or changed while the agent was working.
+            var userEdits = Annotations.Where(a => !snapshot.Contains(a) && !result.State.Annotations.Any(r => r.Id == a.Id)).ToList();
+            var merged = result.State.Annotations.Concat(userEdits).ToList();
+            if (!merged.SequenceEqual(Annotations) || result.State.Crop != Crop)
             {
                 Checkpoint();
-                Annotations = [.. result.State.Annotations];
+                Annotations = merged;
                 Crop = result.State.Crop;
                 Notify();
             }
@@ -531,8 +535,9 @@ internal sealed class EditorModel : Observable
         _aiCts = new CancellationTokenSource();
         try { await body(_aiCts.Token); }
         catch (OperationCanceledException) { }
-        catch (Exception e) when (e is LLMException or System.Net.Http.HttpRequestException or IOException)
+        catch (Exception e)
         {
+            if (e is not (LLMException or System.Net.Http.HttpRequestException or IOException)) PinpointLog.Ai.Error($"assistant failed: {e}");
             Fail(e.Message);
         }
         finally

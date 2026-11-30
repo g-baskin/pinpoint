@@ -11,7 +11,7 @@ language: swift
 status: developing
 partial_scan: false
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on: []
 used_by:
   - "[[AppDelegate]]"
@@ -53,6 +53,10 @@ public enum PinpointLog {
 - [[EditorModel]]: failed save of recognised text (`storage`).
 - [[HotKeyCenter]]: hotkey unavailable (`app`).
 - [[ChatGPTAccount]]: failed Keychain save of a refreshed sign-in (`account`).
+
+## Windows
+
+`PinpointLog` and `Logger` in `windows/src/Pinpoint.Core/Log.cs:7-52`. Lines go to the debug output and, once the app sets `WriteToFile`, to `%LOCALAPPDATA%\Pinpoint\Logs\pinpoint.log`, rotated to `.1` past 2 MB (`Log.cs:12`, `:23-42`).
 
 ## Sources
 

@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[Renderer]]"
 used_by:
@@ -79,6 +79,10 @@ enum CaptureService {
 
 - [[AppDelegate]] `applicationDidFinishLaunching`, `capture(_:)`, `handleSelection` (`Sources/Pinpoint/AppDelegate.swift:32`, `:121-150`, `:160-166`).
 - [[SelectionOverlay]] (`SelectionView.windowRect`) uses `cgOrigin`; `WindowInfo` appears in `SelectionResult` (`Sources/Pinpoint/SelectionOverlay.swift:6`, `:116`).
+
+## Windows
+
+`ScreenCapture`, `MonitorInfo` and `WindowInfo` in `windows/src/Pinpoint.App/ScreenCapture.cs:9-181`. It uses GDI, so there is no permission prompt. Window capture uses `PrintWindow` and returns null when the window draws nothing off-screen, falling back to the frozen screen (`ScreenCapture.cs:95-130`).
 
 ## Related
 

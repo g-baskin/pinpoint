@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[Workspace]]"
   - "[[MainView]]"
@@ -58,6 +58,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 ## Called by
 
 - [[AppDelegate]] `showMain(mode:)` creates it lazily (`Sources/Pinpoint/AppDelegate.swift:250`).
+
+## Windows
+
+`MainWindow` (`windows/src/Pinpoint.App/MainWindow.cs:13`) is the window itself; [[AppController]] `ShowMain` creates and shows it.
 
 ## Related
 

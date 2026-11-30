@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[ProviderKind]]"
   - "[[LLMClient]]"
@@ -68,6 +68,10 @@ public struct ProviderSettings: Codable, Equatable, Sendable {
 
 - [[AppSettings]] stores one per kind in `providers` and calls `current.makeClient(apiKey:)` (`Sources/Pinpoint/AppSettings.swift:11`, `:63`, `:89`).
 - [[SettingsView]] edits it through a binding and calls `listModels` for "Fetch models" (`Sources/Pinpoint/SettingsView.swift:15-17`, `:196`).
+
+## Windows
+
+`ProviderSettings` record in `windows/src/Pinpoint.Core/LLM.cs:296-348`. Saved as a JSON list in `settings.json` by [[AppSettings]] (Windows).
 
 ## Related
 

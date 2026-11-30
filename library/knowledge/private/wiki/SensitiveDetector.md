@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[SensitiveKind]]"
 used_by:
@@ -61,6 +61,10 @@ Internal: `static let patterns: [(SensitiveKind, NSRegularExpression)]` (`Sensit
 ## Called by
 
 - [[Analyzer]] `analyze` per OCR line, with custom terms, and `suggestedName` to avoid naming a capture after sensitive text (`Sources/PinpointCore/Analyzer.swift:43`, `:86`). Custom terms come from [[AppSettings]] `redactTerms` via [[EditorModel]] (`Sources/Pinpoint/EditorModel.swift:273-275`).
+
+## Windows
+
+`SensitiveDetector` and `TextMatch` in `windows/src/Pinpoint.Core/Sensitive.cs:31-116`.
 
 ## Related
 

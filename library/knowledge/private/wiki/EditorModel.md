@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[CaptureMeta]]"
   - "[[Annotation]]"
@@ -154,6 +154,10 @@ extension Notification.Name {
 - [[Workspace]] creates it (`Sources/Pinpoint/MainWindow.swift:28`); [[AppDelegate]] calls `autoRedact` after capture (`AppDelegate.swift:191`).
 - [[CanvasView]] edits markup through it; [[MainView]], [[PropertiesPanel]], [[AssistantPanel]], [[TrayView]], [[NotePromptView]] and [[MainWindowController]] call its actions.
 - `pinpointLibraryChanged` is observed by [[Workspace]] and [[LibraryModel]] and posted by [[AppDelegate]], [[LibraryModel]] and this model.
+
+## Windows
+
+`EditorModel` in `windows/src/Pinpoint.App/EditorModel.cs:53-548`, with `LogEntry`. Analysis uses [[WindowsVision]] (`EditorModel.cs:407-414`).
 
 ## Related
 

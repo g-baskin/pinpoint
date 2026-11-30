@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[LLMClient]]"
   - "[[ImageFiles]]"
@@ -64,6 +64,10 @@ public struct Assistants: Sendable {
 - [[EditorModel]] `summarize()` and `nameAndTag()` (`Sources/Pinpoint/EditorModel.swift:315`, `:325`).
 - [[AppDelegate]] `postProcess` for AI naming after a capture (`Sources/Pinpoint/AppDelegate.swift:212`).
 - [[LibraryModel]] `autoTag()` and `makeGuide()` (`Sources/Pinpoint/LibraryView.swift:78`, `:103`).
+
+## Windows
+
+`Assistants` in `windows/src/Pinpoint.Core/Assistants.cs:8-51`, constructed with an `ILLMClient`.
 
 ## Related
 

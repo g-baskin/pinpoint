@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[SensitiveKind]]"
 used_by:
@@ -51,6 +51,10 @@ public struct SensitiveRegion: Codable, Equatable, Sendable {
 
 - Created by [[Analyzer]] `analyze` (`Sources/PinpointCore/Analyzer.swift:45`, `:50`); stored in [[Analysis]] `sensitive`.
 - Turned into blur or redact markup by `Analyzer.redactions` (`Analyzer.swift:71-80`), which [[AgentToolbox]] and [[EditorModel]] call.
+
+## Windows
+
+`SensitiveRegion` record in `windows/src/Pinpoint.Core/Sensitive.cs:28`.
 
 ## Related
 

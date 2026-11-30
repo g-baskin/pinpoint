@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on: []
 used_by:
   - "[[Annotation]]"
@@ -73,6 +73,10 @@ Named colours: `Sources/PinpointCore/Annotation.swift:9-16`; `presets`: `:17`.
 - [[Renderer]] uses `cgColor`, `nsColor`, `with(alpha:)` and its own luminance helper (`Sources/PinpointCore/Renderer.swift:80-81`, `:144`, `:202`).
 - [[EditorModel]] keeps the current `color` and `fillColor` (`Sources/Pinpoint/EditorModel.swift:55`, `:58`).
 - [[QuickStyle]] presets and [[PropertiesPanel]] `ColorRow` (`Sources/Pinpoint/QuickStyles.swift:6-7`, `Sources/Pinpoint/MainWindow.swift:331-348`).
+
+## Windows
+
+`Rgba` record struct in `windows/src/Pinpoint.Core/Annotation.cs:6-40`.
 
 ## Related
 

@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[EditorModel]]"
   - "[[QuickStyle]]"
@@ -67,6 +67,10 @@ struct NotesList: View {
 ## Called by
 
 - `EditorBody` in [[MainView]] when the sidebar tab is Properties (`MainWindow.swift:198`).
+
+## Windows
+
+The Properties tab built in `windows/src/Pinpoint.App/MainWindow.cs:175-442`, including the numbered notes list (`:325`).
 
 ## Related
 

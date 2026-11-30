@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[LibraryStore]]"
   - "[[LibraryModel]]"
@@ -71,6 +71,10 @@ final class Workspace: ObservableObject {
 
 - [[AppDelegate]] owns it (`workspace`), calls `open`, `saveCurrent`, sets `mode` (`Sources/Pinpoint/AppDelegate.swift:14`, `:38`, `:239-252`).
 - [[MainWindowController]] `windowWillClose` saves (`MainWindow.swift:438`); [[MainView]] and [[TrayView]] read and switch it.
+
+## Windows
+
+`Workspace` in `windows/src/Pinpoint.App/LibraryModel.cs:168-221`.
 
 ## Related
 

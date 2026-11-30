@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[Analysis]]"
   - "[[SensitiveDetector]]"
@@ -66,6 +66,10 @@ public enum Analyzer {
 - [[EditorModel]] `startAnalysis()` and `runAgent(_:)` call `analyze` with the user's redact terms; `autoRedact(style:)` calls `redactions` (`Sources/Pinpoint/EditorModel.swift:275`, `:291`, `:341`).
 - [[AppDelegate]] `postProcess` calls `analyze(image, faces: false)` and `suggestedName` (`Sources/Pinpoint/AppDelegate.swift:207-209`).
 - [[AgentToolbox]] uses `find` for `mark_text` and `redactions` for `redact_sensitive` (`Sources/PinpointCore/Agent.swift:145`, `:198`).
+
+## Windows
+
+`Analyzer` in `windows/src/Pinpoint.Core/Analyzer.cs:24-145`. It takes an `IVisionEngine` instead of calling a vision framework directly; the app passes [[WindowsVision]] (Windows OCR and face detection). Strip reading of tall images is kept (`Analyzer.cs:28-49`).
 
 ## Related
 

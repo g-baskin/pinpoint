@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[AnnotationKind]]"
   - "[[RGBA]]"
@@ -99,6 +99,10 @@ Grouped helper (internal, file scope): `func distance(from p: CGPoint, toSegment
 - Created by [[AgentToolbox]], [[Analyzer]] `redactions`, [[EditorModel]] `newAnnotation(kind:at:)` and [[QuickStyle]] previews.
 - Drawn by [[Renderer]]; hit-tested and moved by [[CanvasView]] (`Sources/Pinpoint/CanvasView.swift:90`, `:150`).
 - Described in text by [[Handoff]]; its note edited through [[NotePromptView]].
+
+## Windows
+
+`Annotation` record in `windows/src/Pinpoint.Core/Annotation.cs:79-184`; the `Notes` helpers are at `:185-196`. Text sizing goes through `ITextMeasurer` (`:58-78`), which defaults to an estimate in the core and is WPF text layout in the app.
 
 ## Related
 

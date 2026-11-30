@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[LLMClient]]"
   - "[[ChatMessage]]"
@@ -66,6 +66,10 @@ Internal: `static func encode(_ m: ChatMessage) -> JSONValue` (`Sources/Pinpoint
 ## Called by
 
 - [[ProviderSettings]] `makeClient(apiKey:)` for `.anthropic` (`Sources/PinpointCore/LLM.swift:290`).
+
+## Windows
+
+`AnthropicClient` in `windows/src/Pinpoint.Core/LLM.cs:105-169`, over a shared `HttpClient` (`SharedHttp`, `:58-104`).
 
 ## Related
 

@@ -13,7 +13,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on: []
 used_by:
   - "[[SensitiveRegion]]"
@@ -55,6 +55,10 @@ public enum SensitiveKind: String, Codable, CaseIterable, Sendable {
 - [[SensitiveDetector]] tags each match; [[SensitiveRegion]] holds it; [[Analyzer]] adds `.face` (`Sources/PinpointCore/Analyzer.swift:50`).
 - [[AgentToolbox]] lists all raw values in the `redact_sensitive` schema and filters by kind (`Sources/PinpointCore/Agent.swift:65`, `:195`).
 - [[EditorModel]] `autoRedact(style:)` and [[EditAgent]] summarise counts by `label` (`Sources/Pinpoint/EditorModel.swift:292`, `Agent.swift:217`).
+
+## Windows
+
+`SensitiveKind` enum in `windows/src/Pinpoint.Core/Sensitive.cs:8-27`.
 
 ## Related
 

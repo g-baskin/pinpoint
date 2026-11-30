@@ -28,9 +28,20 @@ internal sealed class LibraryModel : Observable
     public bool Busy { get => _busy; private set => Set(ref _busy, value); }
     public List<CaptureMeta> Filtered => LibraryStore.Search(_all, _query);
 
+    private int _generation;
+
     public async void Reload()
     {
-        var metas = await Task.Run(Store.LoadAll);
+        int gen = ++_generation;
+        List<CaptureMeta> metas;
+        try { metas = await Task.Run(Store.LoadAll); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Status = $"Couldn't read the library: {e.Message}";
+            return;
+        }
+        // A newer reload started meanwhile; its result wins.
+        if (gen != _generation) return;
         Selection.RemoveAll(id => !metas.Any(m => m.Id == id));
         All = metas;
     }
@@ -116,8 +127,11 @@ internal sealed class LibraryModel : Observable
             try
             {
                 var (name, tags) = await new Assistants(client).NameAndTagsAsync(img, m.OcrText, m.SourceApp);
-                m.Name = name; m.Tags = tags; m.AiNamed = true;
-                Store.WriteMeta(m);
+                // Re-read so markup saved while the AI was working isn't overwritten.
+                if (Store.Meta(id) is not { } fresh) continue;
+                fresh.Name = name; fresh.Tags = tags; fresh.AiNamed = true;
+                Store.WriteMeta(fresh);
+                if (AppController.Shared?.Workspace.Editor is { } ed && ed.Meta.Id == id) { ed.SetName(name); ed.SetTags(string.Join(", ", tags)); }
                 done++;
             }
             catch (Exception e) when (e is LLMException or IOException or System.Net.Http.HttpRequestException) { lastError = e.Message; }
@@ -205,6 +219,8 @@ internal sealed class Workspace : Observable
     public void SaveCurrent()
     {
         if (Editor is not { } e) return;
+        // Commit a half-typed name, tag or note (they save when their box loses focus).
+        System.Windows.Input.Keyboard.ClearFocus();
         if (e.Dirty || !e.Meta.Annotations.SequenceEqual(e.Annotations) || e.Meta.Crop != e.Crop) e.Save();
         else
         {

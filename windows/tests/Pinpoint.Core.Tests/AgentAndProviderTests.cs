@@ -478,3 +478,44 @@ public class ModelPickerTests
         Assert.False(ModelPicker.IsAuto("gpt-5.5"));
     }
 }
+
+public class SecurityHardeningTests
+{
+    [Fact]
+    public void ControlCharacterCantSmuggleAJavascriptLink() =>
+        Assert.DoesNotContain("<a ", Markdown.ToHtml("[click](\u0001javascript:alert(1))"));
+
+    [Fact]
+    public void BatchShimsRefuseCmdMetacharacters()
+    {
+        Assert.Equal("a&b", CodexClient.UnsafeForBatch(@"C:\npm\codex.cmd", ["exec", "a&b"]));
+        Assert.Null(CodexClient.UnsafeForBatch(@"C:\npm\codex.cmd", ["exec", @"C:\Temp\x.png"]));
+        Assert.Null(CodexClient.UnsafeForBatch(@"C:\bin\codex.exe", ["a&b"]));
+    }
+
+    [Fact]
+    public async Task CodexRejectsModelNamesWithShellCharacters()
+    {
+        var e = await Assert.ThrowsAsync<LLMException>(() => new CodexClient("codex", "gpt\"&calc").SendAsync("", [ChatMessage.User("hi")], [], 10));
+        Assert.Contains("valid Codex model", e.Message);
+    }
+
+    [Fact]
+    public void KeysAreNeverSentOverPlainHttpToAnotherHost()
+    {
+        Assert.Throws<LLMException>(() => new ProviderSettings(ProviderKind.Custom, "m", "http://api.example.com/v1").MakeClient("secret"));
+        Assert.IsType<OpenAICompatibleClient>(new ProviderSettings(ProviderKind.Custom, "m", "http://localhost:1234/v1").MakeClient("secret"));
+        Assert.IsType<OpenAICompatibleClient>(new ProviderSettings(ProviderKind.Ollama).MakeClient(""));
+    }
+
+    [Fact]
+    public void MalformedPngIsRejectedNotThrown()
+    {
+        var good = new PngCodec().EncodePng(TestImages.White(4, 4));
+        var shortHeader = (byte[])good.Clone();
+        shortHeader[11] = 5;   // IHDR length field says 5 instead of 13
+        Assert.Null(new PngCodec().Decode(shortHeader));
+        Assert.Null(new PngCodec().Decode(good[..20]));
+        Assert.Null(new PngCodec().Decode([1, 2, 3]));
+    }
+}

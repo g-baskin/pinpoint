@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[RGBA]]"
   - "[[AnnotationKind]]"
@@ -66,6 +66,10 @@ struct QuickStyle: Hashable, Identifiable {
 
 - [[PropertiesPanel]] lists `QuickStyle.presets(for:)` for the current kind (`Sources/Pinpoint/MainWindow.swift:239`).
 - [[EditorModel]] `apply(_:)` sets the current style from a preset (`Sources/Pinpoint/EditorModel.swift:192`).
+
+## Windows
+
+`QuickStyle` record in `windows/src/Pinpoint.App/Rendering.cs:299-352`.
 
 ## Related
 

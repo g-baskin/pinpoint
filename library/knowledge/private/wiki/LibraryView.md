@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[LibraryModel]]"
   - "[[LibraryStore]]"
@@ -60,6 +60,10 @@ Private: `func card(_ m: CaptureMeta) -> some View` (`LibraryView.swift:163`).
 ## Called by
 
 - [[MainView]] shows it when the library tab is active, opening captures through `ws.open(id:)` (`Sources/Pinpoint/MainWindow.swift:62`).
+
+## Windows
+
+The library section of `MainWindow` in `windows/src/Pinpoint.App/MainWindow.cs:515-613`.
 
 ## Related
 

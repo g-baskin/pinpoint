@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[Workspace]]"
   - "[[EditorModel]]"
@@ -100,6 +100,10 @@ Every struct here except `ShareButton` also declares `var body: some View` (`Sou
 ## Called by
 
 - [[MainWindowController]] sets `MainView(ws:)` as window content (`MainWindow.swift:429`).
+
+## Windows
+
+`MainWindow` in `windows/src/Pinpoint.App/MainWindow.cs:13-639`, built in code: top bar (`:110`), editor (`:175`), bottom strip (`:443`), library (`:515`) and shortcuts (`:614`).
 
 ## Related
 

@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[AgentState]]"
   - "[[Analysis]]"
@@ -85,6 +85,10 @@ Defined in `tools` (`Sources/PinpointCore/Agent.swift:44-80`) and dispatched in 
 ## Called by
 
 - [[EditAgent]] creates one per run and calls `execute` for each tool call (`Sources/PinpointCore/Agent.swift:214`, `:245`), and passes `AgentToolbox.tools` to the [[LLMClient]] (`:239`).
+
+## Windows
+
+`AgentToolbox` in `windows/src/Pinpoint.Core/Agent.cs:15-221`. Same tools; label sizes come from `TextMetrics.Current`, which the app sets to WPF text layout (see [[WicCodec]]).
 
 ## Related
 

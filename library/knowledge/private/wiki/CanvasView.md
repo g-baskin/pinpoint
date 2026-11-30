@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-29
 depends_on:
   - "[[EditorModel]]"
   - "[[Renderer]]"
@@ -91,6 +91,10 @@ struct CanvasScrollView: NSViewRepresentable {
 ## Called by
 
 - `EditorBody` in [[MainView]] via `CanvasScrollView(model:zoom:)` (`Sources/Pinpoint/MainWindow.swift:189`); [[EditorModel]] holds a weak `canvas` and calls `showNotePrompt` from `promptNote` (`EditorModel.swift:70`, `:88`).
+
+## Windows
+
+`CanvasView` (WPF `FrameworkElement`) and `CanvasHost` (the zooming `ScrollViewer`) in `windows/src/Pinpoint.App/CanvasView.cs:13-371`.
 
 ## Related
 

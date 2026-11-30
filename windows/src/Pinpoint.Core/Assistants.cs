@@ -101,8 +101,9 @@ public static class Markdown
     public static string Escape(string s) =>
         s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
 
-    // Guide text comes from the model, so links may only be relative, http(s) or mailto (no javascript: etc.).
-    private const string Url = @"((?:https?://|mailto:|(?![\w+.-]+:))[^)\s]+)";
+    // Guide text comes from the model, so links may only be http(s), mailto or a plain relative path (no scheme at all).
+    private const string Url = @"((?:https?://|mailto:)[^)\s]+|[A-Za-z0-9_./#-][^)\s:]*)";
+    private static readonly Regex ControlChars = new(@"[\x00-\x1F\x7F]", RegexOptions.CultureInvariant);
 
     private static readonly (Regex, string)[] Rules =
     [
@@ -119,7 +120,8 @@ public static class Markdown
 
     internal static string Inline(string s)
     {
-        var t = Escape(s);
+        // Browsers ignore control characters in URLs, which would let "\x01javascript:" slip past the scheme check.
+        var t = Escape(ControlChars.Replace(s, ""));
         foreach (var (re, rep) in Rules) t = re.Replace(t, rep);
         return t;
     }

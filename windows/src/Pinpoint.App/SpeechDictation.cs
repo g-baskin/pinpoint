@@ -22,18 +22,23 @@ internal sealed class SpeechDictation : Observable
     public bool IsListening { get => _listening; private set => Set(ref _listening, value); }
     public string? LastError { get => _lastError; private set => Set(ref _lastError, value); }
 
+    private int _session;
+
     /// <summary>Starts listening. <paramref name="onUpdate"/>(text, isFinal) receives this session's running transcript.</summary>
     public async Task StartAsync(TimeSpan? stopAfterSilence, Action<string, bool> onUpdate)
     {
         Stop();
+        // Taken before the first await, so a Stop() or another Start() while the recognizer is loading cancels this one.
+        int session = ++_session;
         LastError = null;
         _final = "";
-        _onUpdate = onUpdate;
         var dispatcher = Application.Current.Dispatcher;
+        SpeechRecognizer? rec = null;
         try
         {
-            var rec = new SpeechRecognizer();
+            rec = new SpeechRecognizer();
             var compiled = await rec.CompileConstraintsAsync();
+            if (session != _session) { rec.Dispose(); return; }
             if (compiled.Status != SpeechRecognitionResultStatus.Success)
             {
                 LastError = $"Speech recognition isn't available right now ({compiled.Status}).";
@@ -42,41 +47,44 @@ internal sealed class SpeechDictation : Observable
             }
             rec.Timeouts.InitialSilenceTimeout = TimeSpan.FromSeconds(8);
             rec.ContinuousRecognitionSession.AutoStopSilenceTimeout = stopAfterSilence ?? TimeSpan.FromMinutes(2);
-            rec.HypothesisGenerated += (_, e) => dispatcher.BeginInvoke(() =>
+            var r = rec;
+            r.HypothesisGenerated += (_, e) => dispatcher.BeginInvoke(() =>
             {
-                if (ReferenceEquals(_rec, rec)) _onUpdate?.Invoke(Join(_final, e.Hypothesis.Text), false);
+                if (ReferenceEquals(_rec, r)) _onUpdate?.Invoke(Join(_final, e.Hypothesis.Text), false);
             });
-            rec.ContinuousRecognitionSession.ResultGenerated += (_, e) => dispatcher.BeginInvoke(() =>
+            r.ContinuousRecognitionSession.ResultGenerated += (_, e) => dispatcher.BeginInvoke(() =>
             {
-                if (!ReferenceEquals(_rec, rec) || e.Result.Confidence == SpeechRecognitionConfidence.Rejected) return;
+                if (!ReferenceEquals(_rec, r) || e.Result.Confidence == SpeechRecognitionConfidence.Rejected) return;
                 _final = Join(_final, e.Result.Text);
                 _onUpdate?.Invoke(_final, false);
             });
-            rec.ContinuousRecognitionSession.Completed += (_, e) => dispatcher.BeginInvoke(() =>
+            r.ContinuousRecognitionSession.Completed += (session2, e) => dispatcher.BeginInvoke(() =>
             {
-                if (!ReferenceEquals(_rec, rec)) return;
+                if (!ReferenceEquals(_rec, r)) return;
                 if (e.Status is not (SpeechRecognitionResultStatus.Success or SpeechRecognitionResultStatus.TimeoutExceeded or SpeechRecognitionResultStatus.UserCanceled))
                     LastError = Explain(e.Status);
-                Finish(rec);
+                _ = StopSession(r);
             });
-            _rec = rec;
-            await rec.ContinuousRecognitionSession.StartAsync();
+            _rec = r;
+            _onUpdate = onUpdate;
+            await r.ContinuousRecognitionSession.StartAsync();
+            if (session != _session) return;   // stopped while starting; Stop() already shut it down
             IsListening = true;
         }
         catch (Exception e) when (e.HResult == SpeechPrivacyDeclined)
         {
             LastError = "Windows speech recognition is off. Turn on Online speech recognition in Settings > Privacy & security > Speech, or press Win+H to use Windows voice typing.";
-            Cleanup();
+            Cleanup(rec);
         }
         catch (UnauthorizedAccessException)
         {
             LastError = "Microphone access is off for desktop apps. Turn it on in Settings > Privacy & security > Microphone.";
-            Cleanup();
+            Cleanup(rec);
         }
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
             LastError = $"Couldn't start the microphone: {e.Message}";
-            Cleanup();
+            Cleanup(rec);
         }
     }
 
@@ -92,28 +100,28 @@ internal sealed class SpeechDictation : Observable
 
     public void Stop()
     {
-        if (_rec is not { } rec) return;
-        try { _ = rec.ContinuousRecognitionSession.StopAsync(); }
-        catch (InvalidOperationException) { }
-        Finish(rec);
+        _session++;
+        if (_rec is { } rec) _ = StopSession(rec);
     }
 
-    private void Finish(SpeechRecognizer rec)
+    /// <summary>Stops the recognizer (waiting for it, so the last phrase isn't lost), reports the final text, then frees it.</summary>
+    private async Task StopSession(SpeechRecognizer rec)
     {
         if (!ReferenceEquals(_rec, rec)) return;
         var cb = _onUpdate;
         _onUpdate = null;
         _rec = null;
         IsListening = false;
+        try { await rec.ContinuousRecognitionSession.StopAsync(); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
         cb?.Invoke(_final, true);
         rec.Dispose();
     }
 
-    private void Cleanup()
+    private void Cleanup(SpeechRecognizer? rec)
     {
-        _rec?.Dispose();
-        _rec = null;
-        _onUpdate = null;
+        if (ReferenceEquals(_rec, rec)) { _rec = null; _onUpdate = null; }
+        rec?.Dispose();
         IsListening = false;
     }
 }
