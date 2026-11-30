@@ -9,7 +9,7 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ### Added
 
-- **Windows version, in progress.** The `windows/` folder holds the start of Pinpoint for Windows (C# / .NET 8). So far it has the shared logic, with tests: markup, the capture library, sensitive-data detection, AI providers and the editing agent, guides, handoff text, scroll stitching and UI region detection. The Windows app itself isn't ready to download yet.
+- **Windows version, in progress.** The `windows/` folder holds the start of Pinpoint for Windows (C# / .NET 8). So far it has the shared logic, with tests: markup, the capture library, sensitive-data detection, AI providers and the editing agent, guides, handoff text, scroll stitching and UI region detection. The Windows app can now capture an area, a window or panel, a full screen or all screens with Ctrl+Shift+1 to 4, and saves, copies and names each capture; the editor isn't there yet, so it isn't ready to download.
 
 ## [0.2.3] - 2026-11-27
 
