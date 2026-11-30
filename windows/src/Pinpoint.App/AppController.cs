@@ -24,6 +24,7 @@ internal sealed class AppController : IDisposable
     private bool _capturing;
     private Guid? _lastCapture;
     private MainWindow? _main;
+    private SettingsWindow? _settings;
     public Workspace Workspace { get; }
 
     public AppController()
@@ -76,6 +77,7 @@ internal sealed class AppController : IDisposable
         Item("Open Pinpoint", "", () => ShowMain());
         Item("Open Image…", "", OpenImage);
         Item("Library", "Ctrl+Shift+L", ShowLibrary);
+        Item("Settings…", "", ShowSettings);
         Item("Open Log Folder", "", () => OpenFolder(AppPaths.LogsDir));
         menu.Items.Add(new Forms.ToolStripSeparator());
         Item("Quit Pinpoint", "", () => Application.Current.Shutdown());
@@ -256,6 +258,18 @@ internal sealed class AppController : IDisposable
     }
 
     public void ShowLibrary() => ShowMain(Workspace.Mode.Library);
+
+    public void ShowSettings()
+    {
+        if (_settings is null)
+        {
+            _settings = new SettingsWindow();
+            _settings.Closed += (_, _) => _settings = null;
+        }
+        _settings.Show();
+        if (_settings.WindowState == WindowState.Minimized) _settings.WindowState = WindowState.Normal;
+        _settings.Activate();
+    }
 
     public void OpenImage()
     {

@@ -62,6 +62,8 @@ internal sealed class MainWindow : Window
         Ui.AutomationName(_librarySearch, "Search names, tags and text inside screenshots");
         _stripSearch.TextChanged += (_, _) => { if (ws.Library.Query != _stripSearch.Text) ws.Library.Query = _stripSearch.Text; };
         _librarySearch.TextChanged += (_, _) => { if (ws.Library.Query != _librarySearch.Text) ws.Library.Query = _librarySearch.Text; };
+        AppSettings.Shared.PropertyChanged += OnSettingsChanged;
+        Closed += (_, _) => AppSettings.Shared.PropertyChanged -= OnSettingsChanged;
         PreviewKeyDown += OnShortcut;
         Closing += (_, _) => ws.SaveCurrent();
         Rebuild();
@@ -77,6 +79,11 @@ internal sealed class MainWindow : Window
         if (_ws.CurrentMode == Workspace.Mode.Library) { _center.Content = BuildLibrary(); _canvas = null; _host = null; }
         else if (_ws.Editor is { } e) _center.Content = BuildEditor(e);
         else { _center.Content = BuildEmpty(); _canvas = null; _host = null; }
+    }
+
+    private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_ws.SidebarTab == 1) BuildSidebarBody();
     }
 
     private void OnEditorChanged(object? sender, PropertyChangedEventArgs e)
@@ -118,6 +125,7 @@ internal sealed class MainWindow : Window
         Add(new Border { Width = 8 });
         Add(editorTab);
         Add(libraryTab);
+        Add(Ui.Button("Settings", () => AppController.Shared?.ShowSettings(), "AI provider, capture options and shortcuts"));
         if (_ws.CurrentMode != Workspace.Mode.Editor || _ws.Editor is not { } m) return;
         Add(new Border { Width = 12 });
         foreach (var t in Enum.GetValues<Tool>())
@@ -368,6 +376,12 @@ internal sealed class MainWindow : Window
         DockPanel.SetDock(actions, Dock.Top);
         dock.Children.Add(actions);
 
+        if (!settings.IsAIConfigured)
+        {
+            var setup = Ui.Button("Set up AI in Settings…", () => AppController.Shared?.ShowSettings());
+            DockPanel.SetDock(setup, Dock.Bottom);
+            dock.Children.Add(setup);
+        }
         var input = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
         var prompt = new TextBox { TextWrapping = TextWrapping.Wrap, AcceptsReturn = false, MaxHeight = 90, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Ui.AutomationName(prompt, "Tell the assistant what to do");
