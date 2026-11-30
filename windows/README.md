@@ -1,6 +1,6 @@
 # Pinpoint for Windows
 
-A Windows version of Pinpoint, built with C# / .NET 8 and WPF. It hasn't been tested on Windows yet and isn't on the releases page yet.
+A Windows version of Pinpoint, built with C# / .NET 8 and WPF. It's a preview: it hasn't been tested on Windows yet. Download it from the releases page as `Pinpoint-Windows-<version>-x64.zip` or `-arm64.zip`.
 
 ## Layout
 

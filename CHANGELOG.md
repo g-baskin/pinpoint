@@ -7,13 +7,13 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ## [Unreleased]
 
-### Added
-
-- **Windows version (not released yet).** The `windows/` folder holds Pinpoint for Windows (C# / .NET 8), with the same features as the macOS app. It captures an area, window, panel, full screen, all screens or a scrolling area (Ctrl+Shift+1 to 5). Captures open in the editor, with every markup tool, typed or spoken notes, the AI assistant and handoff. The library has search, auto-naming and guides, and Settings covers every AI provider, including Sign in with ChatGPT. It hasn't been tested on Windows yet, and there's no download.
-
 ## [0.2.4] - 2026-11-30
 
-Small security fix for exported guides: a link written by the AI can no longer hide a script behind invisible characters. Download `Pinpoint-0.2.4.zip` from the release page and install it over 0.2.3; your permission, settings, keys and captures carry over.
+Small security fix for exported guides: a link written by the AI can no longer hide a script behind invisible characters. Download `Pinpoint-0.2.4.zip` from the release page and install it over 0.2.3; your permission, settings, keys and captures carry over. This release also includes the first Windows preview.
+
+### Added
+
+- **Windows preview.** Pinpoint for Windows 10 and 11, with the same features as the macOS app. It captures an area, window, panel, full screen, all screens or a scrolling area (Ctrl+Shift+1 to 5). Captures open in the editor, with every markup tool, typed or spoken notes, the AI assistant and handoff. The library has search, auto-naming and guides, and Settings covers every AI provider, including Sign in with ChatGPT. Download `Pinpoint-Windows-0.2.4-x64.zip` (most PCs) or `Pinpoint-Windows-0.2.4-arm64.zip` (Arm PCs), unzip it and run `Pinpoint.exe`; nothing else needs installing. It hasn't been tested on Windows yet and isn't code-signed, so Windows shows a SmartScreen warning on first launch (choose More info > Run anyway).
 
 ### Fixed
 
