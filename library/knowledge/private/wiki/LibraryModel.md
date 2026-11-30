@@ -6,11 +6,11 @@ kind: class
 entity_type: class
 target: Pinpoint
 path: "Sources/Pinpoint/LibraryView.swift"
-lines: "5-118"
+lines: "5-181"
 language: swift
 status: developing
 partial_scan: false
-last_commit_hash: "cfaed51"
+last_commit_hash: "c795d7b"
 created: 2026-11-27
 updated: 2026-11-30
 depends_on:
@@ -21,6 +21,8 @@ depends_on:
   - "[[LLMClient]]"
   - "[[Assistants]]"
   - "[[GuideBuilder]]"
+  - "[[RecordingHandoff]]"
+  - "[[RecordingHandoffBuilder]]"
 used_by:
   - "[[Workspace]]"
   - "[[LibraryView]]"
@@ -40,7 +42,7 @@ related:
 
 ## Purpose
 
-The observable state behind the **library** grid: every **capture**'s meta, the search query, the ordered selection (which becomes the **step** order of a **guide**), a status line and a thumbnail cache. It also runs the library-level actions: copy, move to Trash, AI name and tag, and make a guide.
+The observable state behind the **library** grid: every **capture**'s meta, the search query, the ordered selection (which becomes the **step** order of a **guide**), a status line and a thumbnail cache. It also runs the library-level actions: copy, move to Trash, AI name and tag, make a guide, and copy or export a recording's handoff for a coding agent.
 
 ## API (internal)
 
@@ -62,6 +64,9 @@ final class LibraryModel: ObservableObject {
     func thumb(_ id: UUID) -> NSImage?
     func toggle(_ id: UUID, extend: Bool)
     func copy(_ id: UUID)
+    func copyPath(_ id: UUID)
+    func copyForAgent(_ id: UUID)
+    func exportHandoff(_ id: UUID)
     func delete(_ ids: [UUID])
     func autoTag()
     func makeGuide()
@@ -75,15 +80,17 @@ final class LibraryModel: ObservableObject {
 - `reload()` calls `store.loadAll()` off the main actor, then drops selected IDs that no longer exist (`LibraryView.swift:26-32`).
 - `thumb(_:)` reads `thumbURL` once and caches the `NSImage` (`LibraryView.swift:34-39`).
 - `toggle(_:extend:)` appends or removes an ID when extending (Command or Shift click), otherwise selects only that capture or clears it (`LibraryView.swift:41-44`).
-- `copy(_:)` puts the PNG of `bestImage` on the clipboard (`LibraryView.swift:46-50`). `copyPath(_:)` copies `LibraryStore.shareURL`'s path as text (the video for a recording, else the best image), for pasting into a coding CLI in the terminal (`:52-57`).
-- `delete(_:)` moves each capture to the Trash through `store.delete`, counting failures instead of ignoring them, updates the selection and posts `pinpointLibraryChanged`. The status reads "Moved N to Trash.", or "Moved N to Trash; M couldn't be moved: <reason>" with the first failure's message when any move fails (`LibraryView.swift:52-62`).
-- `autoTag()` names and tags the selection, or every capture with `aiNamed == false` when nothing is selected, using `AppSettings.shared.makeClient(fast: true)` and `Assistants.nameAndTags`, then writes each meta and reloads (`LibraryView.swift:65-87`). An AI or `writeMeta` error on one capture is caught and skipped; the final status "Named X of Y." gets " Last error: <message>" appended when any item failed (`:78-84`).
-- `makeGuide()` builds one `GuideStep` per selected capture in selection order. With AI configured it asks `Assistants.writeGuide`; otherwise, or if AI fails, it uses `GuideBuilder.fallbackMarkdown`. `GuideBuilder.write` saves under `<library root>/Guides`, then the guide opens as `guide.html` and `guide.md` is revealed in Finder (`LibraryView.swift:89-117`).
+- `copy(_:)` puts the PNG of `bestImage` on the clipboard (`LibraryView.swift:46-50`). `copyPath(_:)` copies `LibraryStore.shareURL`'s path as text (the video for a recording, else the best image), for pasting into a coding CLI in the terminal (`:53-58`).
+- `copyForAgent(_:)` (recordings, macOS 15+) copies the text of the recording's `handoff.md` to the clipboard, so a coding agent gets the transcript and the key frames by absolute path. Below macOS 15 the status reads "Recording handoffs need macOS 15 or later." When a build is running or `handoff.md` is missing the status shows "Preparing handoff…" while `RecordingHandoffBuilder.markdownURL` builds it; then "Copied the handoff. Paste it into your coding agent.", or "Couldn't prepare the handoff: <reason>" (`LibraryView.swift:59-74`).
+- `exportHandoff(_:)` (recordings, macOS 15+) asks for a destination with an `NSSavePanel` titled "Export Handoff Folder", suggesting "<name> handoff" with `/` and `:` replaced by `-`. It makes sure the handoff exists, reads `handoff.json` as a [[RecordingHandoff]] `HandoffRecord`, then writes a self-contained folder: `frames/`, `transcript.json`, the video under its own file name, and a fresh `handoff.md` from `RecordingHandoff.markdown` with relative paths (`frames`, the video name), so the folder still works when moved. If the destination already exists (the save panel has already asked to replace it) the old folder goes to the Trash rather than being deleted. Finder then selects `handoff.md`; the status reads "Exported the handoff: <folder>" or "Couldn't export the handoff: <reason>" (`LibraryView.swift:76-113`).
+- `delete(_:)` moves each capture to the Trash through `store.delete`, counting failures instead of ignoring them, updates the selection and posts `pinpointLibraryChanged`. The status reads "Moved N to Trash.", or "Moved N to Trash; M couldn't be moved: <reason>" with the first failure's message when any move fails (`LibraryView.swift:115-125`).
+- `autoTag()` names and tags the selection, or every capture with `aiNamed == false` when nothing is selected, using `AppSettings.shared.makeClient(fast: true)` and `Assistants.nameAndTags`, then writes each meta and reloads (`LibraryView.swift:121-143`). An AI or `writeMeta` error on one capture is caught and skipped; the final status "Named X of Y." gets " Last error: <message>" appended when any item failed (`:134-140`).
+- `makeGuide()` builds one `GuideStep` per selected capture in selection order. With AI configured it asks `Assistants.writeGuide`; otherwise, or if AI fails, it uses `GuideBuilder.fallbackMarkdown`. `GuideBuilder.write` saves under `<library root>/Guides`, then the guide opens as `guide.html` and `guide.md` is revealed in Finder (`LibraryView.swift:145-173`).
 
 ## Called by
 
 - [[Workspace]] creates it with the shared [[LibraryStore]] (`Sources/Pinpoint/MainWindow.swift:19`).
-- [[LibraryView]] renders it; [[TrayView]] observes it (`Sources/Pinpoint/MainWindow.swift:360`).
+- [[LibraryView]] renders it and calls `copyForAgent` and `exportHandoff` from a recording card's context menu (`Sources/Pinpoint/LibraryView.swift:256-259`); [[TrayView]] observes it (`Sources/Pinpoint/MainWindow.swift:360`).
 
 ## Windows
 
@@ -91,8 +98,8 @@ final class LibraryModel: ObservableObject {
 
 ## Related
 
-[[LibraryStore]] · [[LibraryView]] · [[CaptureMeta]] · [[Assistants]] · [[GuideBuilder]] · [[Workspace]] · [[EditorModel]]
+[[LibraryStore]] · [[LibraryView]] · [[CaptureMeta]] · [[Assistants]] · [[GuideBuilder]] · [[Workspace]] · [[EditorModel]] · [[RecordingHandoff]] · [[RecordingHandoffBuilder]]
 
 ## Sources
 
-- `Sources/Pinpoint/LibraryView.swift` (lines 5-118)
+- `Sources/Pinpoint/LibraryView.swift` (lines 5-181)

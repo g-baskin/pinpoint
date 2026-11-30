@@ -56,6 +56,62 @@ final class LibraryModel: ObservableObject {
         status = "Copied the file path."
     }
 
+    /// Copies the recording's handoff.md (frames by absolute path, plus the transcript) for pasting into a coding agent.
+    func copyForAgent(_ id: UUID) {
+        guard #available(macOS 15, *) else { status = "Recording handoffs need macOS 15 or later."; return }
+        let builder = RecordingHandoffBuilder.shared
+        if builder.isBuilding(id) || !FileManager.default.fileExists(atPath: store.handoffMarkdownURL(id).path) {
+            status = "Preparing handoff…"
+        }
+        Task {
+            do {
+                let md = try String(contentsOf: try await builder.markdownURL(id, store: store), encoding: .utf8)
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(md, forType: .string)
+                status = "Copied the handoff. Paste it into your coding agent."
+            } catch { status = "Couldn't prepare the handoff: \(error.localizedDescription)" }
+        }
+    }
+
+    /// Writes a self-contained copy: frames/, transcript.json, the video and a handoff.md with relative paths.
+    func exportHandoff(_ id: UUID) {
+        guard #available(macOS 15, *) else { status = "Recording handoffs need macOS 15 or later."; return }
+        guard let meta = store.meta(id) else { return }
+        let panel = NSSavePanel()
+        panel.title = "Export Handoff Folder"
+        panel.prompt = "Export"
+        panel.canCreateDirectories = true
+        let safeName = meta.name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        panel.nameFieldStringValue = "\(safeName) handoff"
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        let builder = RecordingHandoffBuilder.shared
+        status = "Preparing handoff…"
+        Task {
+            do {
+                _ = try await builder.markdownURL(id, store: store)
+                let fm = FileManager.default
+                let src = store.handoffFolder(id)
+                let record = try JSONDecoder().decode(HandoffRecord.self, from: Data(contentsOf: store.handoffRecordURL(id)))
+                // The save panel already asked before replacing; move the old folder to the Trash rather than deleting it.
+                if fm.fileExists(atPath: dest.path) { try fm.trashItem(at: dest, resultingItemURL: nil) }
+                try fm.createDirectory(at: dest, withIntermediateDirectories: true)
+                try fm.copyItem(at: src.appendingPathComponent("frames"), to: dest.appendingPathComponent("frames"))
+                try fm.copyItem(at: src.appendingPathComponent("transcript.json"), to: dest.appendingPathComponent("transcript.json"))
+                var videoName = "recording.mp4"
+                if let video = store.videoURL(id) {
+                    videoName = video.lastPathComponent
+                    try fm.copyItem(at: video, to: dest.appendingPathComponent(videoName))
+                }
+                let md = RecordingHandoff.markdown(record, frameDirectory: "frames", videoPath: videoName)
+                let mdURL = dest.appendingPathComponent("handoff.md")
+                try md.write(to: mdURL, atomically: true, encoding: .utf8)
+                NSWorkspace.shared.activateFileViewerSelecting([mdURL])
+                status = "Exported the handoff: \(dest.lastPathComponent)"
+            } catch { status = "Couldn't export the handoff: \(error.localizedDescription)" }
+        }
+    }
+
     func delete(_ ids: [UUID]) {
         var failed: [String] = []
         for id in ids {
@@ -197,6 +253,10 @@ struct LibraryView: View {
             Button(m.isRecording ? "Play Recording" : "Open in Editor") { open(m.id) }
             Button(m.isRecording ? "Copy Preview Image" : "Copy Image") { model.copy(m.id) }
             Button("Copy File Path") { model.copyPath(m.id) }
+            if m.isRecording {
+                Button("Copy for AI agent") { model.copyForAgent(m.id) }
+                Button("Export Handoff Folder…") { model.exportHandoff(m.id) }
+            }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.store.folder(m.id)]) }
             Divider()
             Button("Move to Trash", role: .destructive) { model.delete(model.selection.contains(m.id) ? model.selection : [m.id]) }

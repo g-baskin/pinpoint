@@ -10,13 +10,14 @@ lines: "4-102"
 language: swift
 status: developing
 partial_scan: false
-last_commit_hash: "cfaed51"
+last_commit_hash: "c795d7b"
 created: 2026-11-27
 updated: 2026-11-30
 depends_on:
   - "[[ProviderKind]]"
   - "[[ProviderSettings]]"
   - "[[Keychain]]"
+  - "[[KeyPresence]]"
   - "[[ChatGPTAccount]]"
   - "[[ChatGPTPlanClient]]"
   - "[[CodexClient]]"
@@ -36,6 +37,7 @@ used_by:
   - "[[MainView]]"
   - "[[CaptureService]]"
   - "[[ScreenRecorder]]"
+  - "[[RecordingHandoffBuilder]]"
 tested_by: []
 tags:
   - entity
@@ -92,17 +94,17 @@ Each `@Published` property saves itself to UserDefaults in `didSet` under a key 
 ## Behaviour
 
 - Defaults: provider `.chatgpt`; auto-name, copy after capture, open editor, ask for context and listen on prompt on; auto-redact on capture off; dictation source `"auto"` (`AppSettings.swift:41-62`).
-- Capture and recording defaults: `captureDelay` 0 (any stored value outside `CaptureDelay.options` loads as 0), pointer hidden in screenshots, pointer shown in recordings, system audio on, microphone off (`AppSettings.swift:26-31`, `:63-67`).
+- Capture and recording defaults: `captureDelay` 0 (any stored value outside `CaptureDelay.options` loads as 0), pointer hidden in screenshots, pointer shown in recordings, system audio on, microphone on (`AppSettings.swift:26-31`, `:63-67`). `recordMicrophone` defaulted to off before this change; it only affects users with no stored value, so anyone who already set it keeps their choice (`:67`).
 - One-time migration sets the ChatGPT model to `ModelPicker.auto` (UserDefaults flag `chatgptAutoMigrated`) (`AppSettings.swift:48-52`).
 - `redactTerms` splits `customRedactTerms` on commas and newlines, keeping terms of 2+ characters (`AppSettings.swift:32-34`).
 - `activeExternalDictation` is nil when the source is `"builtin"`, else `ExternalDictation.running()` (`AppSettings.swift:37-39`).
-- `setAPIKey(_:for:)` trims whitespace, stores the key in the [[Keychain]] and returns whether the Keychain write succeeded (`AppSettings.swift:77-81`).
-- `isAIConfigured`: signed in for ChatGPT, Codex found, or key present when needed (`AppSettings.swift:83-89`).
-- `makeClient(fast: true)` with ChatGPT on Auto returns a [[ChatGPTPlanClient]] on `auto-fast`; otherwise `current.makeClient(apiKey:)` (`AppSettings.swift:95-101`).
+- `setAPIKey(_:for:)` trims whitespace, stores the key in the [[Keychain]] and returns whether the Keychain write succeeded (`AppSettings.swift:77-81`). `apiKey(_:)` reads it with `Keychain.get` (`:76`).
+- `isAIConfigured`: probably signed in for ChatGPT ([[ChatGPTAccount]] `probablySignedIn`), Codex found, or a key saved when the provider needs one (`Keychain.has`) (`AppSettings.swift:83-90`). It doesn't open the Keychain once accounts are noted in [[KeyPresence]], so showing the editor at launch never asks for keychain access. Why: builds without an Apple team ID count as a new app to the keychain after each update, which caused a password prompt at every launch after an update; now it comes only on first real AI use. Before this change it called `isSignedIn` and `apiKey(_:)`, which read the Keychain. Callers: the editor header and setup prompt (`Sources/Pinpoint/EditorView.swift:23`, `:70`), auto-naming (`Sources/Pinpoint/AppDelegate.swift:399`) and the library (`Sources/Pinpoint/LibraryView.swift:165`).
+- `makeClient(fast: true)` with ChatGPT on Auto returns a [[ChatGPTPlanClient]] on `auto-fast`; otherwise `current.makeClient(apiKey:)` (`AppSettings.swift:96-102`).
 
 ## Called by
 
-- [[AppDelegate]] (capture options, `captureDelay`, AI naming), [[CaptureService]] (`showPointerInCaptures`, `Sources/Pinpoint/CaptureService.swift:105`, `:141`), [[ScreenRecorder]] (`showPointerInRecordings`, `recordSystemAudio`, `recordMicrophone`, `Sources/Pinpoint/ScreenRecorder.swift:103-107`), [[EditorModel]] (`redactTerms`, `makeClient`), [[CanvasView]] (`askForContext`, `listenOnPrompt`), [[LibraryModel]], [[SettingsView]], [[AssistantPanel]], [[NotePromptView]] (`activeExternalDictation`), [[SpeechDictation]] (`micUID`, `Sources/Pinpoint/SpeechDictation.swift:60`), [[MainView]].
+- [[AppDelegate]] (capture options, `captureDelay`, AI naming, the Record Microphone menu item toggling `recordMicrophone`, `Sources/Pinpoint/AppDelegate.swift:114-116`, `:189-195`), [[CaptureService]] (`showPointerInCaptures`, `Sources/Pinpoint/CaptureService.swift:105`, `:141`), [[ScreenRecorder]] (`showPointerInRecordings`, `recordSystemAudio`, `recordMicrophone`, `Sources/Pinpoint/ScreenRecorder.swift:103-107`), [[SettingsView]] ("Record the microphone" toggle, `Sources/Pinpoint/SettingsView.swift:81`), [[EditorModel]] (`redactTerms`, `makeClient`), [[CanvasView]] (`askForContext`, `listenOnPrompt`), [[LibraryModel]], [[AssistantPanel]], [[NotePromptView]] (`activeExternalDictation`), [[SpeechDictation]] (`micUID`, `Sources/Pinpoint/SpeechDictation.swift:60`), [[MainView]].
 
 ## Windows
 
@@ -110,7 +112,7 @@ Each `@Published` property saves itself to UserDefaults in `didSet` under a key 
 
 ## Related
 
-[[SettingsView]] · [[ProviderSettings]] · [[ProviderKind]] · [[Keychain]] · [[ChatGPTAccount]] · [[ExternalDictation]]
+[[SettingsView]] · [[ProviderSettings]] · [[ProviderKind]] · [[Keychain]] · [[KeyPresence]] · [[ChatGPTAccount]] · [[ExternalDictation]] · [[RecordingHandoffBuilder]]
 
 ## Sources
 

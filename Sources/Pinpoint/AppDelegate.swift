@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var recordingBox: AnyObject?
     private var stopRecordingItem: NSMenuItem?
     private var stopRecordingSeparator: NSMenuItem?
+    private var microphoneItem: NSMenuItem?
     private var recordingTimer: Timer?
 
     @available(macOS 15, *)
@@ -85,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let menu = NSMenu()
         menu.autoenablesItems = false
+        menu.delegate = self
         @discardableResult
         func item(_ title: String, _ action: Selector, _ key: String = "", _ mods: NSEvent.ModifierFlags = []) -> NSMenuItem {
             let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
@@ -109,8 +111,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         let recArea = item("Record Area or Window", #selector(recordArea), "6", [.control, .shift])
         let recScreen = item("Record Full Screen", #selector(recordScreen), "7", [.control, .shift])
+        let mic = item("Record Microphone", #selector(toggleRecordMicrophone))
+        mic.state = AppSettings.shared.recordMicrophone ? .on : .off
+        microphoneItem = mic
         if #unavailable(macOS 15) {
-            for i in [recArea, recScreen] { i.isEnabled = false; i.title += " (Needs macOS 15)" }
+            for i in [recArea, recScreen, mic] { i.isEnabled = false }
+            for i in [recArea, recScreen] { i.title += " (Needs macOS 15)" }
         }
         let delayItem = NSMenuItem(title: "Capture Delay", action: nil, keyEquivalent: "")
         let delayMenu = NSMenu(title: "Capture Delay")
@@ -180,8 +186,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if #available(macOS 15, *), recordingBox != nil, recorder.state == .recording { recorder.stop() }
     }
     @objc func setCaptureDelay(_ sender: NSMenuItem) { AppSettings.shared.captureDelay = CaptureDelay.normalized(sender.tag) }
+    @objc func toggleRecordMicrophone() { AppSettings.shared.recordMicrophone.toggle() }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        if menu === statusItem?.menu {
+            microphoneItem?.state = AppSettings.shared.recordMicrophone ? .on : .off
+            return
+        }
         let current = AppSettings.shared.captureDelay
         for i in menu.items { i.state = i.tag == current ? .on : .off }
     }
@@ -335,6 +346,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.post(name: .pinpointLibraryChanged, object: nil)
         if AppSettings.shared.openEditorAfterCapture, let url = library.videoURL(meta.id) { NSWorkspace.shared.open(url) }
         if let poster { postProcess(meta: meta, image: poster) }
+        RecordingHandoffBuilder.shared.build(meta.id, store: library)
     }
 
     /// Red icon with elapsed time and a Stop item while a recording runs.

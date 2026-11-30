@@ -357,7 +357,7 @@ A concurrent refresh is shared: `accessToken()` reuses one in-flight `refreshTas
 
 ## 5. Screen recording: pick, record, stop, import
 
-This diagram follows **Control+Shift+6** on macOS 15 or later, with a capture delay set and the user stopping from the menu bar. Control+Shift+7 skips the overlay and calls `startRecording(.screen(...))` directly. The picker is the frozen-screen overlay from flow 1 with `recording: true`; after the pick the live screen is recorded by ScreenCaptureKit, which writes the `.mp4` itself. Every way a recording ends (stop, stream error, recording failure, quit) runs the same `finish(_:)`.
+This diagram follows **Control+Shift+6** on macOS 15 or later, with a capture delay set and the user stopping from the menu bar. Control+Shift+7 skips the overlay and calls `startRecording(.screen(...))` directly. The picker is the frozen-screen overlay from flow 1 with `recording: true`; after the pick the live screen is recorded by ScreenCaptureKit, which writes the `.mp4` itself. Every way a recording ends (stop, stream error, recording failure, quit) runs the same `finish(_:)`. After the import, the handoff for coding agents is built in the background; that part is drawn separately below.
 
 ```mermaid
 sequenceDiagram
@@ -370,6 +370,7 @@ sequenceDiagram
     participant recorder as ScreenRecorder
     participant scKit as SCStream and SCRecordingOutput
     participant store as LibraryStore
+    participant handoffBuilder as RecordingHandoffBuilder
 
     user->>appDelegate: Control+Shift+6, capture(.recordArea)
     alt countdown running
@@ -420,28 +421,106 @@ sequenceDiagram
     opt real poster frame
         appDelegate->>appDelegate: postProcess(meta, poster), as in flow 1
     end
+    appDelegate->>handoffBuilder: build(meta.id, store), Task.detached, see below
 ```
 
 Source ledger:
 
 | Step | Evidence |
 |---|---|
-| Shortcuts, menu items, macOS 14 handling | `Sources/Pinpoint/AppDelegate.swift:52-53`, `:110-114`, `:155-156`, `:177-178`, `:199` |
-| Countdown and recorder guards in `capture(_:)` | `AppDelegate.swift:197-212` |
-| Overlay in recording mode | `AppDelegate.swift:239`, `Sources/Pinpoint/SelectionOverlay.swift:101`, `:204-207`, `:261-264`, `:390-391` |
-| Pick to recording target | `AppDelegate.swift:261-268`, `:326-331` |
+| Shortcuts, menu items, macOS 14 handling | `Sources/Pinpoint/AppDelegate.swift:53-54`, `:112-120`, `:161-162`, `:183-184`, `:210` |
+| Record Microphone menu item and checkmark | `AppDelegate.swift:114-116`, `:189`, `:191-195` |
+| Countdown and recorder guards in `capture(_:)` | `AppDelegate.swift:208-223` |
+| Overlay in recording mode | `AppDelegate.swift:250`, `Sources/Pinpoint/SelectionOverlay.swift:101`, `:204-207`, `:261-264`, `:390-391` |
+| Pick to recording target | `AppDelegate.swift:272-279`, `:337-342` |
 | State machine and countdown | `Sources/Pinpoint/ScreenRecorder.swift:71-74`, `:93-101` |
 | Microphone check, temp file, setup, start | `ScreenRecorder.swift:101-117`, `Sources/Pinpoint/CaptureService.swift:164-204` |
 | Stream, recording output and callbacks | `ScreenRecorder.swift:25-65` |
 | Start failure and move to recording | `ScreenRecorder.swift:118-137` |
-| Menu bar icon, elapsed time, Stop item | `AppDelegate.swift:96-103`, `:179-181`, `:341-376` |
+| Menu bar icon, elapsed time, Stop item | `AppDelegate.swift:98-105`, `:185-187`, `:353-388` |
 | Finish, playable check, poster, import, alerts | `ScreenRecorder.swift:169-204`, `:251-267` |
-| Staged import into the library | `Sources/PinpointCore/Library.swift:106-133` |
-| After import | `AppDelegate.swift:334-338`, `:398-401` |
-| Quit during a recording | `AppDelegate.swift:62-67`, `ScreenRecorder.swift:143-150` |
+| Staged import into the library | `Sources/PinpointCore/Library.swift:110-137` |
+| After import, handoff build kick-off | `AppDelegate.swift:345-350`, `:410-413` |
+| Quit during a recording | `AppDelegate.swift:63-68`, `ScreenRecorder.swift:143-150` |
 
-A stream error or recording failure during `recording` calls `finish(.failed)` without stopping the stream again; a partial file that `isPlayable` accepts is saved and a notice says the recording stopped early. While `finishing`, a stream error only ends the wait for the file (`ScreenRecorder.swift:152-159`). On quit, `applicationShouldTerminate` returns `.terminateLater`, `stopForQuit` runs `finish(.quit)` (or waits for a start in progress), then replies; a quit never shows an alert. `createRecording` moves the video back and removes the staging folder if any write fails, so the library never shows a half-made capture (`Library.swift:126-131`).
+A stream error or recording failure during `recording` calls `finish(.failed)` without stopping the stream again; a partial file that `isPlayable` accepts is saved and a notice says the recording stopped early. While `finishing`, a stream error only ends the wait for the file (`ScreenRecorder.swift:152-159`). On quit, `applicationShouldTerminate` returns `.terminateLater`, `stopForQuit` runs `finish(.quit)` (or waits for a start in progress), then replies; a quit never shows an alert. `createRecording` moves the video back and removes the staging folder if any write fails, so the library never shows a half-made capture (`Library.swift:130-135`).
+
+### 5a. After import: building the recording handoff
+
+`RecordingHandoffBuilder` (macOS 15 or later) turns the saved video into `<capture>/handoff/` entirely on the Mac: an on-device transcript, key frames as JPEGs and a time-ordered `handoff.md`. The same build is started by the library's "Copy for AI agent" and "Export Handoff Folder…" when the handoff is missing, so this diagram follows the copy, which waits for the result. Only one build runs per capture; a second request joins it.
+
+```mermaid
+sequenceDiagram
+    actor user as User
+    participant appDelegate as AppDelegate
+    participant libraryModel as LibraryModel
+    participant handoffBuilder as RecordingHandoffBuilder
+    participant speech as SFSpeechRecognizer
+    participant handoff as RecordingHandoff
+    participant store as LibraryStore
+
+    appDelegate->>handoffBuilder: build(id, store) after recordingImported
+    alt a build for this id is running
+        handoffBuilder-->>appDelegate: the running task
+    else none running
+        handoffBuilder->>handoffBuilder: Task.detached(utility) run(id, store), running[id] = task
+    end
+    handoffBuilder->>store: meta(id), videoURL(id), handoffFolder(id)
+    alt video missing or zero length
+        handoffBuilder->>handoffBuilder: throw, logged only
+    end
+    handoffBuilder->>handoffBuilder: create handoff.tmp-uuid/frames
+    alt no audio track, speech not allowed, or no on-device recognizer
+        handoffBuilder->>handoffBuilder: no words, transcript note says why
+    else audio present
+        handoffBuilder->>handoffBuilder: mix every audio track into a temp m4a
+        handoffBuilder->>speech: SFSpeechURLRecognitionRequest, requiresOnDeviceRecognition
+        speech-->>handoffBuilder: words of every final result
+    end
+    handoffBuilder->>handoff: segments(words)
+    handoffBuilder->>handoffBuilder: sample about 1 per second (max 600) at 64 px, signature(image)
+    handoffBuilder->>handoff: pickKeyFrames(samples, speechStarts)
+    handoff-->>handoffBuilder: up to 24 times, at least 2 s apart
+    handoffBuilder->>handoffBuilder: grab each time, write JPEG with long edge 1568
+    handoffBuilder->>handoff: markdown(record, absolute frame dir, video path)
+    handoffBuilder->>handoffBuilder: write transcript.json, handoff.json, handoff.md
+    alt any step throws
+        handoffBuilder->>handoffBuilder: remove staging folder, old handoff/ kept
+    else success
+        handoffBuilder->>handoffBuilder: remove old handoff/, move staging to handoff/
+    end
+    handoffBuilder->>handoffBuilder: running[id] = nil, post .pinpointLibraryChanged
+    user->>libraryModel: Copy for AI agent
+    libraryModel->>handoffBuilder: markdownURL(id, store)
+    alt handoff.md exists and no build running
+        handoffBuilder-->>libraryModel: handoff.md URL
+    else missing or building
+        libraryModel-->>user: status "Preparing handoff…"
+        handoffBuilder-->>libraryModel: URL when build(id) finishes
+    end
+    libraryModel->>libraryModel: read handoff.md, put it on the pasteboard
+    libraryModel-->>user: status "Copied the handoff…" or "Couldn't prepare the handoff…"
+```
+
+Source ledger:
+
+| Step | Evidence |
+|---|---|
+| Kick-off after import | `Sources/Pinpoint/AppDelegate.swift:349` |
+| One task per capture, join, cleanup and notify | `Sources/Pinpoint/RecordingHandoffBuilder.swift:12-30` |
+| Existing file or build | `RecordingHandoffBuilder.swift:33-37` |
+| Staging, files, swap, failure cleanup | `RecordingHandoffBuilder.swift:41-71`, `Sources/PinpointCore/Library.swift:62-65` |
+| Transcript notes, on-device request | `RecordingHandoffBuilder.swift:77-102`, `:105-111` |
+| Mixing audio tracks | `RecordingHandoffBuilder.swift:115-126` |
+| Sampling, picking and writing frames | `RecordingHandoffBuilder.swift:131-167`, `Sources/PinpointCore/RecordingHandoff.swift:83-128`, `:138-140` |
+| Word collection | `RecordingHandoffBuilder.swift:170-203` |
+| Lines and markdown | `RecordingHandoff.swift:62-80`, `:143-167` |
+| Copy for AI agent | `Sources/Pinpoint/LibraryView.swift:60-75` |
+| Export Handoff Folder… | `LibraryView.swift:77-113` |
+| Context menu items (recordings only) | `LibraryView.swift:256-259` |
+
+Export differs from the copy only at the end: after `markdownURL` it copies `frames/`, `transcript.json` and the video into the chosen folder (an existing folder goes to the Trash first) and writes `handoff.md` again from `handoff.json` with relative paths, then reveals it in Finder.
 
 ## What these flows leave out
 
-Drawing markup by hand on the canvas, voice notes, the library guide builder, export and handoff, the Codex CLI provider and the Anthropic or OpenAI-compatible request formats are not traced. None of these diagrams was checked by running the app; they are a reading of the source at the commit in [`README.md`](README.md).
+Drawing markup by hand on the canvas, voice notes, the library guide builder, export and the screenshot handoff, the Codex CLI provider and the Anthropic or OpenAI-compatible request formats are not traced. None of these diagrams was checked by running the app; they are a reading of the source at the commit in [`README.md`](README.md).

@@ -33,11 +33,11 @@ flowchart TD
     testTarget --> coreTarget
 ```
 
-Source: `Package.swift` lines 8-12. Fifteen of the nineteen app files carry `import PinpointCore`; no core file imports the app module, and no core file names an app-declared type (0 core-to-app edges in the derived set).
+Source: `Package.swift` lines 8-12. Seventeen of the twenty-one app files drawn here carry `import PinpointCore`; no core file imports the app module, and no core file names an app-declared type (0 core-to-app edges in the derived set).
 
 ## Inside PinpointCore
 
-Seventeen files, 28 edges. `Annotation.swift`, `LLM.swift` and `JSONValue.swift` are the most depended-on. Two two-way couplings exist: `LLM.swift` builds `ChatGPTPlanClient` and `CodexClient` in `ProviderSettings.makeClient` (`LLM.swift:274-293`), while those clients conform to the `LLMClient` protocol declared in `LLM.swift`. `UIRegionDetector.swift` and `ScrollStitcher.swift` have no edges inside the core; only the app's `SelectionOverlay.swift` and `ScrollCaptureSession.swift` use them. `Recording.swift` (the screen recording helpers `RecordingGeometry` and `CaptureDelay`) has one core caller: `Library.swift` falls back to `RecordingGeometry.placeholderPoster` when a recording has no readable frame. `Log.swift` (`PinpointLog`) is used by `ChatGPTPlan.swift` inside the core and by four app files.
+Nineteen files, 28 edges. `Annotation.swift`, `LLM.swift` and `JSONValue.swift` are the most depended-on. Two two-way couplings exist: `LLM.swift` builds `ChatGPTPlanClient` and `CodexClient` in `ProviderSettings.makeClient` (`LLM.swift:274-293`), while those clients conform to the `LLMClient` protocol declared in `LLM.swift`. `UIRegionDetector.swift`, `ScrollStitcher.swift` and `SelectionAdjust.swift` have no edges inside the core; only the app's `SelectionOverlay.swift` (`UIRegionDetector`, and `SelectionAdjust` with `SelectionHandle` for resizing and moving a recording area) and `ScrollCaptureSession.swift` use them. `Recording.swift` (the screen recording helpers `RecordingGeometry` and `CaptureDelay`) has one core caller: `Library.swift` falls back to `RecordingGeometry.placeholderPoster` when a recording has no readable frame. `RecordingHandoff.swift` (the recording handoff's transcript lines, key frame picking and markdown) has no edges inside the core either; only the app's `RecordingHandoffBuilder.swift` and `LibraryView.swift` use it. `Log.swift` (`PinpointLog`) is used by `ChatGPTPlan.swift` inside the core and by five app files.
 
 ```mermaid
 flowchart TD
@@ -55,8 +55,10 @@ flowchart TD
     coreLibrary["Library.swift"]
     coreLog["Log.swift"]
     coreRecording["Recording.swift"]
+    coreRecordingHandoff["RecordingHandoff.swift"]
     coreRenderer["Renderer.swift"]
     coreScrollStitcher["ScrollStitcher.swift"]
+    coreSelectionAdjust["SelectionAdjust.swift"]
     coreSensitive["Sensitive.swift"]
     coreUIRegionDetector["UIRegionDetector.swift"]
     end
@@ -92,7 +94,7 @@ flowchart TD
 
 ## Inside the Pinpoint app target
 
-Nineteen files, 45 edges. `AppDelegate.swift` is the hub that `main.swift` starts. `AppSettings.swift` (the `AppSettings.shared` singleton) is used by eleven files. `ScreenRecorder.swift` holds `ScreenRecorder` and its `RecordingController`; it reads `AppSettings`, gets its filter and stream settings from `CaptureService` and runs the `Countdown` before a recording starts. `AppDelegate.swift` also uses `Countdown` directly, for screenshots and to cancel a running countdown. `LibraryView.swift` borrows the `PlayBadge` view declared in `MainWindow.swift`. Two files point back up at `AppDelegate.swift` through `AppDelegate.shared` (`EditorView.swift` and `MainWindow.swift`), and `EditorModel.swift` and `CanvasView.swift` reference each other (the model keeps a weak `canvas`, the view keeps its `model`).
+Twenty-one files, 50 edges. `AppDelegate.swift` is the hub that `main.swift` starts. `AppSettings.swift` (the `AppSettings.shared` singleton) is used by eleven files. `ScreenRecorder.swift` holds `ScreenRecorder` and its `RecordingController`; it reads `AppSettings`, gets its filter and stream settings from `CaptureService`, runs the `Countdown` before a recording starts and shows a `RecordingOutline` while it runs. `RecordingOutline.swift` (the red frame and the floating Stop and elapsed-time controls) takes a `CaptureService.RecordTarget`. `AppDelegate.swift` also uses `Countdown` directly, for screenshots and to cancel a running countdown. `RecordingHandoffBuilder.swift` builds a recording's handoff for coding agents; `AppDelegate.swift` starts it after each import, `LibraryView.swift` uses it for "Copy for AI agent" and "Export Handoff Folder…", and it posts `pinpointLibraryChanged` (declared in `EditorModel.swift`) when a build ends. `LibraryView.swift` borrows the `PlayBadge` view declared in `MainWindow.swift`. Two files point back up at `AppDelegate.swift` through `AppDelegate.shared` (`EditorView.swift` and `MainWindow.swift`), and `EditorModel.swift` and `CanvasView.swift` reference each other (the model keeps a weak `canvas`, the view keeps its `model`).
 
 ```mermaid
 flowchart TD
@@ -110,6 +112,8 @@ flowchart TD
     appMainWindow["MainWindow.swift"]
     appNotePrompt["NotePrompt.swift"]
     appQuickStyles["QuickStyles.swift"]
+    appRecordingHandoffBuilder["RecordingHandoffBuilder.swift"]
+    appRecordingOutline["RecordingOutline.swift"]
     appScreenRecorder["ScreenRecorder.swift"]
     appScrollCaptureSession["ScrollCaptureSession.swift"]
     appSelectionOverlay["SelectionOverlay.swift"]
@@ -123,6 +127,7 @@ flowchart TD
     appAppDelegate --> appEditorModel
     appAppDelegate --> appHotKeys
     appAppDelegate --> appMainWindow
+    appAppDelegate --> appRecordingHandoffBuilder
     appAppDelegate --> appScreenRecorder
     appAppDelegate --> appScrollCaptureSession
     appAppDelegate --> appSelectionOverlay
@@ -141,6 +146,7 @@ flowchart TD
     appLibraryView --> appAppSettings
     appLibraryView --> appEditorModel
     appLibraryView --> appMainWindow
+    appLibraryView --> appRecordingHandoffBuilder
     appMainWindow --> appAppDelegate
     appMainWindow --> appAppSettings
     appMainWindow --> appCanvasView
@@ -152,9 +158,12 @@ flowchart TD
     appNotePrompt --> appDictationSources
     appNotePrompt --> appEditorModel
     appNotePrompt --> appSpeechDictation
+    appRecordingHandoffBuilder --> appEditorModel
+    appRecordingOutline --> appCaptureService
     appScreenRecorder --> appAppSettings
     appScreenRecorder --> appCaptureService
     appScreenRecorder --> appCountdown
+    appScreenRecorder --> appRecordingOutline
     appScrollCaptureSession --> appCaptureService
     appSelectionOverlay --> appCaptureService
     appSettingsView --> appAppSettings
@@ -168,7 +177,7 @@ flowchart TD
 
 ## App to core
 
-Forty-seven edges from fourteen app files into fifteen core files. Every arrow crosses in the same direction. `EditorModel.swift` is the widest consumer (ten core files), which matches its role as the editor's state and command object.
+Fifty-five edges from sixteen app files into seventeen core files. Every arrow crosses in the same direction. `EditorModel.swift` is the widest consumer (ten core files), which matches its role as the editor's state and command object.
 
 ```mermaid
 flowchart LR
@@ -183,6 +192,8 @@ flowchart LR
     appMainWindow["MainWindow.swift"]
     appNotePrompt["NotePrompt.swift"]
     appQuickStyles["QuickStyles.swift"]
+    appRecordingHandoffBuilder["RecordingHandoffBuilder.swift"]
+    appRecordingOutline["RecordingOutline.swift"]
     appScreenRecorder["ScreenRecorder.swift"]
     appScrollCaptureSession["ScrollCaptureSession.swift"]
     appSelectionOverlay["SelectionOverlay.swift"]
@@ -201,8 +212,10 @@ flowchart LR
     coreLibrary["Library.swift"]
     coreLog["Log.swift"]
     coreRecording["Recording.swift"]
+    coreRecordingHandoff["RecordingHandoff.swift"]
     coreRenderer["Renderer.swift"]
     coreScrollStitcher["ScrollStitcher.swift"]
+    coreSelectionAdjust["SelectionAdjust.swift"]
     coreUIRegionDetector["UIRegionDetector.swift"]
     end
     appAppDelegate --> coreAnalyzer
@@ -236,6 +249,7 @@ flowchart LR
     appLibraryView --> coreImageIO
     appLibraryView --> coreLLM
     appLibraryView --> coreLibrary
+    appLibraryView --> coreRecordingHandoff
     appMainWindow --> coreAnnotation
     appMainWindow --> coreImageIO
     appMainWindow --> coreLibrary
@@ -243,10 +257,17 @@ flowchart LR
     appNotePrompt --> coreAnnotation
     appQuickStyles --> coreAnnotation
     appQuickStyles --> coreRenderer
+    appRecordingHandoffBuilder --> coreImageIO
+    appRecordingHandoffBuilder --> coreLibrary
+    appRecordingHandoffBuilder --> coreLog
+    appRecordingHandoffBuilder --> coreRecordingHandoff
+    appRecordingOutline --> coreRecording
+    appRecordingOutline --> coreRecordingHandoff
     appScreenRecorder --> coreLibrary
     appScreenRecorder --> coreLog
     appScreenRecorder --> coreRecording
     appScrollCaptureSession --> coreScrollStitcher
+    appSelectionOverlay --> coreSelectionAdjust
     appSelectionOverlay --> coreUIRegionDetector
     appSettingsView --> coreChatGPTPlan
     appSettingsView --> coreLLM
@@ -258,7 +279,7 @@ flowchart LR
 
 ## Edge ledger
 
-Line numbers are the first line in the From file where the symbol appears outside a comment or string literal. They reflect commit `cfaed51` plus the uncommitted screen recording change described in [`README.md`](README.md).
+Line numbers are the first line in the From file where the symbol appears outside a comment or string literal. They reflect commit `cfaed51` plus the uncommitted screen recording change described in [`README.md`](README.md); the rows for `RecordingHandoffBuilder.swift`, `RecordingHandoff.swift` and the new handoff edges from `AppDelegate.swift` and `LibraryView.swift` reflect the uncommitted recording handoff change on `dev` (November 2026). Other `AppDelegate.swift`, `Library.swift` and `LibraryView.swift` line numbers were not re-derived after that change and may be early (by up to about 60 lines in `LibraryView.swift`). The rows from `RecordingOutline.swift`, to `RecordingOutline.swift` and to `SelectionAdjust.swift`, and both `SelectionOverlay.swift` rows, were re-derived for the uncommitted recording area adjust and recording controls change on `dev` (November 2026).
 
 ### PinpointCore to PinpointCore (28)
 
@@ -293,7 +314,7 @@ Line numbers are the first line in the From file where the symbol appears outsid
 | `Library.swift` | `Recording.swift` | RecordingGeometry (L111) |
 | `Renderer.swift` | `Annotation.swift` | Annotation (L32), RGBA (L202) |
 
-### Pinpoint to Pinpoint (45)
+### Pinpoint to Pinpoint (50)
 
 | From | To | Symbols used (first line in the From file) |
 |---|---|---|
@@ -303,6 +324,7 @@ Line numbers are the first line in the From file where the symbol appears outsid
 | `AppDelegate.swift` | `EditorModel.swift` | EditorModel (L378), pinpointLibraryChanged (L313) |
 | `AppDelegate.swift` | `HotKeys.swift` | HotKeyCenter (L47) |
 | `AppDelegate.swift` | `MainWindow.swift` | MainWindowController (L18), Workspace (L17) |
+| `AppDelegate.swift` | `RecordingHandoffBuilder.swift` | RecordingHandoffBuilder (L349) |
 | `AppDelegate.swift` | `ScreenRecorder.swift` | RecordingController (L30) |
 | `AppDelegate.swift` | `ScrollCaptureSession.swift` | ScrollCaptureSession (L22) |
 | `AppDelegate.swift` | `SelectionOverlay.swift` | SelectionOverlay (L20), SelectionResult (L258) |
@@ -321,6 +343,7 @@ Line numbers are the first line in the From file where the symbol appears outsid
 | `LibraryView.swift` | `AppSettings.swift` | AppSettings (L76) |
 | `LibraryView.swift` | `EditorModel.swift` | pinpointLibraryChanged (L19) |
 | `LibraryView.swift` | `MainWindow.swift` | PlayBadge (L180) |
+| `LibraryView.swift` | `RecordingHandoffBuilder.swift` | RecordingHandoffBuilder (L62) |
 | `MainWindow.swift` | `AppDelegate.swift` | AppDelegate (L84) |
 | `MainWindow.swift` | `AppSettings.swift` | AppSettings (L56) |
 | `MainWindow.swift` | `CanvasView.swift` | CanvasScrollView (L193), ZoomController (L424) |
@@ -332,18 +355,21 @@ Line numbers are the first line in the From file where the symbol appears outsid
 | `NotePrompt.swift` | `DictationSources.swift` | ExternalDictation (L19) |
 | `NotePrompt.swift` | `EditorModel.swift` | EditorModel (L7) |
 | `NotePrompt.swift` | `SpeechDictation.swift` | SpeechDictation (L8) |
+| `RecordingHandoffBuilder.swift` | `EditorModel.swift` | pinpointLibraryChanged (L27) |
+| `RecordingOutline.swift` | `CaptureService.swift` | CaptureService (L14) |
 | `ScreenRecorder.swift` | `AppSettings.swift` | AppSettings (L103) |
 | `ScreenRecorder.swift` | `CaptureService.swift` | CaptureService (L93) |
 | `ScreenRecorder.swift` | `Countdown.swift` | Countdown (L97) |
+| `ScreenRecorder.swift` | `RecordingOutline.swift` | RecordingOutline (L77) |
 | `ScrollCaptureSession.swift` | `CaptureService.swift` | CaptureError (L37), CaptureService (L36) |
-| `SelectionOverlay.swift` | `CaptureService.swift` | CaptureService (L125), WindowInfo (L6) |
+| `SelectionOverlay.swift` | `CaptureService.swift` | CaptureService (L138), WindowInfo (L6) |
 | `SettingsView.swift` | `AppSettings.swift` | AppSettings (L6) |
 | `SettingsView.swift` | `DictationSources.swift` | AudioInputs (L110), ExternalDictation (L100) |
 | `SpeechDictation.swift` | `AppSettings.swift` | AppSettings (L56) |
 | `SpeechDictation.swift` | `DictationSources.swift` | AudioInputs (L57) |
 | `main.swift` | `AppDelegate.swift` | AppDelegate (L4) |
 
-### Pinpoint to PinpointCore (47)
+### Pinpoint to PinpointCore (55)
 
 | From | To | Symbols used (first line in the From file) |
 |---|---|---|
@@ -378,6 +404,7 @@ Line numbers are the first line in the From file where the symbol appears outsid
 | `LibraryView.swift` | `ImageIO.swift` | ImageFiles (L47) |
 | `LibraryView.swift` | `LLM.swift` | LLMClient (L75) |
 | `LibraryView.swift` | `Library.swift` | CaptureMeta (L8), LibraryStore (L7) |
+| `LibraryView.swift` | `RecordingHandoff.swift` | HandoffRecord (L95), RecordingHandoff (L106) |
 | `MainWindow.swift` | `Annotation.swift` | AnnotationKind (L235), RGBA (L336) |
 | `MainWindow.swift` | `ImageIO.swift` | ImageFiles (L180) |
 | `MainWindow.swift` | `Library.swift` | CaptureMeta (L25), LibraryStore (L9) |
@@ -385,11 +412,18 @@ Line numbers are the first line in the From file where the symbol appears outsid
 | `NotePrompt.swift` | `Annotation.swift` | Annotation (L23) |
 | `QuickStyles.swift` | `Annotation.swift` | Annotation (L56), AnnotationKind (L13), RGBA (L6) |
 | `QuickStyles.swift` | `Renderer.swift` | Renderer (L65) |
+| `RecordingHandoffBuilder.swift` | `ImageIO.swift` | ImageFiles (L161) |
+| `RecordingHandoffBuilder.swift` | `Library.swift` | LibraryError (L43), LibraryStore (L18) |
+| `RecordingHandoffBuilder.swift` | `Log.swift` | PinpointLog (L24) |
+| `RecordingHandoffBuilder.swift` | `RecordingHandoff.swift` | FrameSample (L143), HandoffRecord (L56), KeyFrame (L131), RecordingHandoff (L54), TranscriptWord (L77) |
+| `RecordingOutline.swift` | `Recording.swift` | RecordingGeometry (L29) |
+| `RecordingOutline.swift` | `RecordingHandoff.swift` | RecordingHandoff (L170) |
 | `ScreenRecorder.swift` | `Library.swift` | CaptureMeta (L84), LibraryError (L196), LibraryStore (L81) |
 | `ScreenRecorder.swift` | `Log.swift` | PinpointLog (L42) |
 | `ScreenRecorder.swift` | `Recording.swift` | RecordingGeometry (L110) |
 | `ScrollCaptureSession.swift` | `ScrollStitcher.swift` | ScrollStitcher (L21) |
-| `SelectionOverlay.swift` | `UIRegionDetector.swift` | UIRegionDetector (L91) |
+| `SelectionOverlay.swift` | `SelectionAdjust.swift` | SelectionAdjust (L309), SelectionHandle (L100) |
+| `SelectionOverlay.swift` | `UIRegionDetector.swift` | UIRegionDetector (L92) |
 | `SettingsView.swift` | `ChatGPTPlan.swift` | ChatGPTAccount (L156), ModelPicker (L146) |
 | `SettingsView.swift` | `LLM.swift` | ProviderKind (L23), ProviderSettings (L15) |
 | `SettingsView.swift` | `Library.swift` | LibraryStore (L127) |

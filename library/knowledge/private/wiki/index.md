@@ -2,7 +2,7 @@
 type: meta
 title: "Pinpoint code-entity wiki index"
 status: developing
-last_commit_hash: "cfaed51"
+last_commit_hash: "c795d7b"
 created: 2026-11-27
 updated: 2026-11-30
 tags:
@@ -37,6 +37,7 @@ One page per code entity, grouped by Swift target. Pages for ported types have a
 - [[ImageFiles]]: image loading, encoding, writing and downscaling.
 - [[JSONValue]]: Sendable JSON tree for tool schemas and payloads (and `extractJSONObject`).
 - [[Keychain]]: stores API keys and ChatGPT credentials in the macOS Keychain.
+- [[KeyPresence]]: notes which keychain accounts hold a saved secret (UserDefaults, no values) so launch-time checks don't open the keychain.
 - [[LLMClient]]: the provider-neutral client protocol.
 - [[LLMError]]: the user-facing AI and sign-in error type.
 - [[LibraryStore]]: the **library** on disk, one folder per capture, including screen recordings (and `LibraryError`).
@@ -46,10 +47,12 @@ One page per code entity, grouped by Swift target. Pages for ported types have a
 - [[OpenAICompatibleClient]]: LLMClient for OpenAI-compatible Chat Completions endpoints.
 - [[ProviderKind]]: the provider catalogue with display names and defaults.
 - [[ProviderSettings]]: per-provider settings and the LLMClient factory.
-- [[RecordingGeometry]]: pure helpers for screen recordings (source rect, even size, file name, placeholder poster) (and `CaptureDelay`).
+- [[RecordingGeometry]]: pure helpers for screen recordings (source rect, even and capped size, file name, recording controls position, placeholder poster) (and `CaptureDelay`).
+- [[RecordingHandoff]]: turns a recording's spoken words and key frames into a time-ordered `handoff.md` for a coding agent (and `TranscriptSegment`, `KeyFrame`, `TranscriptWord`, `FrameSample`, `HandoffRecord`).
 - [[RGBA]]: the colour value used by markup items.
 - [[Renderer]]: draws markup items for the canvas and exported images.
 - [[ScrollStitcher]]: joins frames of a scrolling region into one tall image, keeping sticky headers and footers once.
+- [[SelectionAdjust]]: pure geometry for resizing and moving a recording area before it starts: handle hit testing, resize with a 16-point minimum, move within bounds (and `SelectionHandle`).
 - [[SensitiveDetector]]: auto-redact text detection of secrets and personal data (and `TextMatch`).
 - [[SensitiveKind]]: the categories auto-redact detects.
 - [[SensitiveRegion]]: one detected sensitive area with its box.
@@ -67,16 +70,18 @@ One page per code entity, grouped by Swift target. Pages for ported types have a
 - [[EditorModel]]: state and actions of the editor for one capture (and `LogEntry`, `pinpointLibraryChanged`).
 - [[ExternalDictation]]: detects a running dictation app; lists microphones (and `AudioInputs`).
 - [[HotKeyCenter]]: system-wide shortcuts through Carbon.
-- [[LibraryModel]]: observable library state: search, ordered selection, auto-name and make guide.
+- [[LibraryModel]]: observable library state: search, ordered selection, auto-name, make guide, and copy or export a recording's handoff.
 - [[LibraryView]]: the library grid of capture cards.
 - [[MainView]]: SwiftUI content of the main window (and `TopBar`, `ToolStrip`, `EditorActions`, `ShareButton`, `EditorBody`, `EmptyEditor`).
 - [[MainWindowController]]: hosts the single main window.
 - [[NotePromptView]]: the Add more context? popover for typed or spoken notes (and `LevelMeter`).
 - [[PropertiesPanel]]: the editor's Properties sidebar (and `ColorRow`, `NotesList`).
 - [[QuickStyle]]: one-click style presets with rendered previews.
-- [[ScreenRecorder]]: screen recording on macOS 15+: the SCStream recorder and the `RecordingController` state machine.
+- [[RecordingHandoffBuilder]]: builds a recording's handoff on this Mac (macOS 15+): on-device transcript, key-frame JPEGs and `handoff.md` in `<capture>/handoff/`.
+- [[RecordingOutline]]: the red frame around a running recording and the floating Stop and elapsed-time controls beside it, both left out of recordings (and `RecordingControls`, `OutlineView`, `FirstClickButton`).
+- [[ScreenRecorder]]: screen recording on macOS 15+: the SCStream recorder and the `RecordingController` state machine, which shows the RecordingOutline while recording.
 - [[ScrollCaptureSession]]: runs a scrolling capture: outline, controls and the frame loop while the user scrolls.
-- [[SelectionOverlay]]: full-screen area and window picker, also used to pick the scrolling capture and recording region (and `SelectionResult`, `SelectionView`).
+- [[SelectionOverlay]]: full-screen area and window picker, also used to pick the scrolling capture and recording region, with resize handles and a Record button to adjust a recording area first (and `SelectionResult`, `SelectionView`).
 - [[SettingsView]]: the Settings window (and `DisplaysList`).
 - [[SpeechDictation]]: built-in on-device speech-to-text for voice notes.
 - [[Tool]]: the editor **tool** the user picks.

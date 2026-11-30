@@ -6,7 +6,7 @@ kind: enum
 entity_type: service
 target: Pinpoint
 path: "Sources/Pinpoint/CaptureService.swift"
-lines: "6-225"
+lines: "6-229"
 language: swift
 status: developing
 partial_scan: false
@@ -89,9 +89,10 @@ enum CaptureService {
 - `captureScreen` captures one display at its backing scale, excluding Pinpoint's own windows; the pointer is included only when [[AppSettings]] `showPointerInCaptures` is on (off by default) (`CaptureService.swift:95-108`).
 - `captureAllScreens` stitches every display into one image laid out as arranged in System Settings, at the highest backing scale (`CaptureService.swift:111-132`).
 - `captureWindow` captures one window independent of what covers it, without its shadow, with the same pointer setting (`CaptureService.swift:134-145`).
-- `recordingSetup` (macOS 15+) builds the content filter and stream configuration for a recording. A window target uses a desktop-independent window filter sized to the window; area and screen targets use the display minus Pinpoint's own apps, an area adding a `sourceRect` from `RecordingGeometry.sourceRect`. Sizes go through `RecordingGeometry.evenPixelSize` (`CaptureService.swift:164-190`).
-- The recording config runs at up to 30 fps with queue depth 5 at best resolution, shows the pointer per `RecordingOptions.pointer`, captures system audio (excluding Pinpoint's own sound) and the microphone as asked, and drops window shadows for window targets (`CaptureService.swift:191-203`).
-- `visibleWindows` lists normal layer-0 windows of other apps, larger than 40 px, front to back (`CaptureService.swift:206-220`).
+- `recordingSetup` (macOS 15+) builds the content filter and stream configuration for a recording. A window target uses a desktop-independent window filter sized to the window; area and screen targets use the display minus Pinpoint's own apps, an area adding a `sourceRect` from `RecordingGeometry.sourceRect`. Every output size goes through `RecordingGeometry.cappedPixelSize`, so the long edge is at most 1920 px (`RecordingGeometry.maxRecordingEdge`) with the aspect ratio kept and both sides even (`CaptureService.swift:164-190`).
+- The recording config runs at up to 30 fps with queue depth 5 at best resolution, shows the pointer per `RecordingOptions.pointer`, captures system audio (excluding Pinpoint's own sound) and the microphone as asked, and drops window shadows for window targets (`CaptureService.swift:191-207`).
+- Recording frames arrive as 4:2:0 YUV (`kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange`) with the ITU-R 709-2 color matrix and the sRGB color space, the format the H.264 encoder takes, so there is no per-frame BGRA-to-YUV conversion and each pixel moves 12 bits instead of 32 (`CaptureService.swift:199-202`).
+- `visibleWindows` lists normal layer-0 windows of other apps, larger than 40 px, front to back (`CaptureService.swift:210-225`).
 
 ## Called by
 
@@ -112,4 +113,4 @@ enum CaptureService {
 
 ## Sources
 
-- `Sources/Pinpoint/CaptureService.swift` (lines 6-225)
+- `Sources/Pinpoint/CaptureService.swift` (lines 6-229)

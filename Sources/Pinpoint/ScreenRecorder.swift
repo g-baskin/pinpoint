@@ -127,7 +127,7 @@ final class RecordingController {
         guard state == .starting else { return }
         startedAt = Date()
         state = .recording
-        outline = RecordingOutline(target)
+        outline = RecordingOutline(target, startedAt: startedAt ?? Date()) { [weak self] in self?.stop() }
         if let q = quitWhenStarted {
             quitWhenStarted = nil
             await finish(.quit)

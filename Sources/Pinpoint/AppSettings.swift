@@ -64,7 +64,7 @@ final class AppSettings: ObservableObject {
         showPointerInCaptures = d.object(forKey: "showPointerInCaptures") as? Bool ?? false
         showPointerInRecordings = d.object(forKey: "showPointerInRecordings") as? Bool ?? true
         recordSystemAudio = d.object(forKey: "recordSystemAudio") as? Bool ?? true
-        recordMicrophone = d.object(forKey: "recordMicrophone") as? Bool ?? false
+        recordMicrophone = d.object(forKey: "recordMicrophone") as? Bool ?? true
     }
 
     private func saveProviders() {
@@ -80,11 +80,12 @@ final class AppSettings: ObservableObject {
         return ok
     }
 
+    /// Doesn't open the keychain (see `KeyPresence`), so showing the editor at launch never asks for keychain access.
     var isAIConfigured: Bool {
         switch current.kind {
-        case .chatgpt: return ChatGPTAccount.shared.isSignedIn
+        case .chatgpt: return ChatGPTAccount.shared.probablySignedIn
         case .codex: return CodexClient.locate(current.baseURL) != nil
-        default: return !current.kind.needsKey || !apiKey(current.kind).isEmpty
+        default: return !current.kind.needsKey || Keychain.has(current.kind.rawValue)
         }
     }
 

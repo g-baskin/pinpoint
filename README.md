@@ -7,7 +7,8 @@ A native macOS screenshot and markup tool with a built-in AI agent. Capture, ann
 ## Features
 
 - **Capture** an area, a window (including parts hidden behind other windows), one screen or all screens, with an optional 3, 5 or 10 second delay.
-- **Record** an area, a window or a screen to an MP4 with system audio and an optional microphone (macOS 15 or later).
+- **Record** an area, a window or a screen to an MP4 with system audio and your microphone (macOS 15 or later).
+- **Hand a recording to your coding agent:** a transcript of what you said and key frames, in one time-ordered markdown file, made on this Mac.
 - **Mark up** with arrows, lines, shapes, text, callouts, highlights, numbered steps, voice-note pins, blur and black-box redaction.
 - **Auto-redact** emails, API keys, phone and card numbers, IP addresses, SSNs, faces and your own words. This runs on your Mac, with no AI or internet needed.
 - **AI agent**: type "point an arrow at the Save button" or "blur the faces", and it edits the image. Each run undoes in one step.
@@ -63,7 +64,9 @@ Pinpoint opens one window: tools along the top, a **Properties** / **Assistant**
 
 **Assistant panel:** auto-redact, copy text (on-device OCR), summarize, name and tag, and a prompt box for the agent.
 
-**Recording:** while a recording runs, the menu bar icon turns red with the elapsed time, and its menu starts with Stop Recording. Settings → Recording turns the pointer, system audio and microphone on or off. Recordings are saved in the library and play in your video player.
+**Recording:** after you drag an area, drag its edges or corners to resize it (or its middle to move it), then click Record or press Return. While a recording runs, a Stop button with the elapsed time sits just outside the red frame and never shows in the video; the menu bar icon also turns red with the elapsed time, and its menu starts with Stop Recording. Settings → Recording turns the pointer, system audio and microphone on or off; the microphone is on by default and the menu bar menu has a Record Microphone item. Recordings are saved in the library and play in your video player.
+
+**Recording handoff:** after a recording, Pinpoint transcribes what you said with on-device speech recognition and saves key frames. Right-click the recording in the library and choose **Copy for AI agent** to paste a markdown timeline (image paths plus quotes) into your coding agent, or **Export Handoff Folder…** for a folder with the frames, `transcript.json`, the video and `handoff.md`.
 
 **Library:** captures are saved in `~/Pictures/Pinpoint/`. ⌘-click captures in order, then choose **Make Guide** to write `guide.md` and `guide.html` with images to `~/Pictures/Pinpoint/Guides/`.
 

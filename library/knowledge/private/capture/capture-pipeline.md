@@ -2,7 +2,7 @@
 
 > Category: Capture | Version: 1.0 | Date: November 2026 | Status: Active
 
-For contributors working on taking screenshots and screen recordings: how a capture request becomes an image through ScreenCaptureKit and the selection overlay, how scrolling capture stitches a long image, how the capture delay counts down, how a screen recording is started, stopped and saved, how Screen Recording permission failures are handled, and what happens to the result afterwards.
+For contributors working on taking screenshots and screen recordings: how a capture request becomes an image through ScreenCaptureKit and the selection overlay, how scrolling capture stitches a long image, how the capture delay counts down, how a screen recording is started, stopped and saved, how a recording's on-device handoff for coding agents is built, how Screen Recording permission failures are handled, and what happens to the result afterwards.
 
 **Related:**
 - [`../system/system-overview.md`](../system/system-overview.md)
@@ -97,7 +97,7 @@ flowchart TD
 
 The overlay's view draws the frozen image, dims everything except the candidate selection and labels it with its pixel size. Without an active drag it also shows an instruction label and a bottom toolbar with Full Screen (F), All Screens (A), Scrolling (S) and Cancel (Esc or right-click) buttons.
 
-With `recording: true` (Control+Shift+6) the overlay is a picker for what to record: the label starts with "Record:", the whole-screen hint says "Click to record", the toolbar keeps only Full Screen and Cancel, and the A and S keys do nothing. Scrolling mode is forced off. A pick still yields `region` or `window`, which `handleSelection` turns into a recording target instead of a crop.
+With `recording: true` (Control+Shift+6) the overlay is a picker for what to record: the label starts with "Record:", the whole-screen hint says "Click to record", the toolbar keeps only Full Screen and Cancel, and the A and S keys do nothing. Scrolling mode is forced off. A dragged area or a clicked panel is not recorded at once: it can be adjusted first (see [Adjusting a recording area](#adjusting-a-recording-area)). A pick still yields `region` or `window`, which `handleSelection` turns into a recording target instead of a crop.
 
 ### How input maps to a result
 
@@ -105,14 +105,30 @@ With `recording: true` (Control+Shift+6) the overlay is a picker for what to rec
 
 | Input | Result |
 |---|---|
-| Drag at least 4 by 4 points | `region` of the dragged rect |
+| Drag at least 4 by 4 points | `region` of the dragged rect (in recording mode, the rect to adjust first) |
 | Click on a window | `window` with the window's visible rect |
-| Click on a smaller panel inside a window | `region` of that panel |
+| Click on a smaller panel inside a window | `region` of that panel (in recording mode, the rect to adjust first) |
 | Click within 10 points of a screen edge, on bare desktop, Return, Enter, F or the Full Screen button | `region` covering this whole screen |
 | A or the All Screens button | `allScreens` |
 | Escape, right-click, other-button click or Cancel | `cancelled` |
 | Scroll wheel, Up and Down arrows | Step between bigger and smaller nested regions |
 | S or the Scrolling button | Toggle scrolling mode for the next pick (the button stays highlighted while it is on) |
+| Return, Enter or the Record button while adjusting a recording area | `region` of the adjusted rect |
+
+### Adjusting a recording area
+
+In recording mode, a drag of at least 4 by 4 points or a click on a smart-selected panel puts the overlay into an adjust state instead of finishing. The area stays highlighted with eight square handles (four corners and four edge midpoints), and the toolbar gains a highlighted Record (Return) button before Full Screen and Cancel. The hints read "Drag the edges to resize or the middle to move · Return to record · Esc to cancel" next to the area and "Adjust the area, then click Record or press Return · Drag outside it to start over · Esc or right-click to cancel" at the top. The crosshair is hidden, and the cursor is an open hand inside the area and a resize cursor along its edges.
+
+| Input while adjusting | Effect |
+|---|---|
+| Drag a corner or edge (within 8 points) | Resize: only the dragged edges move, each side stays at least 16 points and the area stays on the screen |
+| Drag inside the area | Move it, keeping its size, clamped to the screen |
+| Drag outside the area | Clear it and start a new drag |
+| Return, Enter or Record | Record the adjusted area (`region`) |
+| F or Full Screen | Record the whole screen |
+| Escape, right-click or Cancel | Cancel |
+
+The geometry is in `SelectionAdjust` (`Sources/PinpointCore/SelectionAdjust.swift`), pure code in PinpointCore with no AppKit, so `SelectionAdjustTests` covers handle hit testing (corners first, then edges), resizing, the 16-point minimum and moving within bounds. Clicking a whole window, an edge or bare desktop, F and Full Screen still record at once, without the adjust step.
 
 ### Smart selection inside windows
 
@@ -187,9 +203,18 @@ Screen recording saves a video of an area, a window or a whole screen as an `.mp
 
 ### Starting and stopping
 
-Control+Shift+6 (Record Area or Window) opens the frozen picker in recording mode. Dragging an area records that rectangle of the display, clicking a window records that window on its own, and Full Screen or an edge click records the whole display. Control+Shift+7 (Record Full Screen) records the display under the mouse without a picker. Both are also in the status menu and the File menu.
+Control+Shift+6 (Record Area or Window) opens the frozen picker in recording mode. Dragging an area or clicking a panel inside a window gives a rectangle you can resize or move before pressing Record or Return, which then records that rectangle of the display (see [Adjusting a recording area](#adjusting-a-recording-area)). Clicking a window records that window on its own at once, and Full Screen or an edge click records the whole display. Control+Shift+7 (Record Full Screen) records the display under the mouse without a picker. Both are also in the status menu and the File menu. The status menu also has a Record Microphone item whose checkmark mirrors `AppSettings.recordMicrophone`; choosing it flips the setting, and `menuNeedsUpdate` refreshes the checkmark each time the menu opens, so a change made in Settings shows up there too. On macOS 14 the item is disabled along with the record items.
 
-While a recording runs, the menu bar icon turns into a red record symbol with the elapsed time (for example `1:05`, updated every second), and the status menu gains a Stop Recording item at the top. Stop Recording, or pressing either record shortcut again, stops it. While the file is being saved the item reads "Saving Recording…" and is disabled. Screenshot shortcuts keep working during a recording.
+While a recording runs, the menu bar icon turns into a red record symbol with the elapsed time (for example `1:05`, updated every second), and the status menu gains a Stop Recording item at the top. Stop Recording, the Stop button beside the recording, or pressing either record shortcut again, stops it. While the file is being saved the item reads "Saving Recording…" and is disabled. Screenshot shortcuts keep working during a recording.
+
+### On screen while recording
+
+When the stream starts, `RecordingController` creates a `RecordingOutline` (`Sources/Pinpoint/RecordingOutline.swift`) with the start time and a stop callback, and closes it as soon as the recording starts finishing. It shows two non-activating panels at `.statusBar` level on every Space, both with `sharingType = .none`, so they never appear in the recording or in screenshots:
+
+- **The outline.** A 3-point red frame drawn just outside the recorded rectangle, clipped to the screen for area and screen recordings. It ignores the mouse. For a window recording it checks the window every 0.2 seconds, moves with it and hides while it is off screen.
+- **The controls.** A small HUD panel with a red record dot, the elapsed time (`m:ss`, from `RecordingHandoff.timestamp`, refreshed every 0.5 seconds) and a red Stop button. The button accepts the first click, so one click stops the recording even though Pinpoint isn't the active app; it calls `RecordingController.stop()`, the same as Stop Recording. The time and button have VoiceOver labels.
+
+`RecordingGeometry.controlOrigin` places the controls against the visible frame of the recorded screen (clear of the menu bar and Dock), centred on the recording and kept 4 points inside the screen: 10 points below the recording if they fit, else 10 points above it, else inside its bottom edge, which is where they go for a full-screen recording. They are placed again whenever the outline moves.
 
 ### RecordingController
 
@@ -210,7 +235,7 @@ stateDiagram-v2
 
 `record(_:app:delay:)` runs only from `idle`. After the optional countdown it:
 
-1. Reads the recording settings. If "Record the microphone" is on, it checks microphone access (asking once if macOS never has) and, if access is refused, records without the microphone and says so once the recording has started.
+1. Reads the recording settings. If "Record the microphone" (or the Record Microphone menu item) is on, it checks microphone access (asking once if macOS never has) and, if access is refused, records without the microphone and says so once the recording has started.
 2. Picks a temporary file, `pinpoint-<uuid>/Recording <date> at <time>.mp4` in the temporary folder (`RecordingGeometry.fileName`).
 3. Calls `CaptureService.recordingSetup` and starts a `ScreenRecorder` with the result.
 
@@ -222,19 +247,19 @@ A failed start removes the temporary folder and shows the permission help for pe
 
 | Target | Filter | Output size |
 |---|---|---|
-| `area(rect, screen)` | The display, excluding Pinpoint's own windows, with `sourceRect` set to the picked rectangle in points (`RecordingGeometry.sourceRect`) | The picked rectangle in pixels |
-| `window(info, screen)` | A desktop-independent filter on that window, shadow ignored | The window frame times the screen's backing scale |
-| `screen(screen)` | The display, excluding Pinpoint's own windows | The display size times the backing scale |
+| `area(rect, screen)` | The display, excluding Pinpoint's own windows, with `sourceRect` set to the picked rectangle in points (`RecordingGeometry.sourceRect`) | The picked rectangle in pixels, capped |
+| `window(info, screen)` | A desktop-independent filter on that window, shadow ignored | The window frame times the screen's backing scale, capped |
+| `screen(screen)` | The display, excluding Pinpoint's own windows | The display size times the backing scale, capped |
 
-H.264 needs even dimensions, so `RecordingGeometry.evenPixelSize` rounds each side down to an even number of at least 2. Frames are captured at up to 30 per second at the best resolution. The pointer is shown when "Show the pointer in recordings" (`showPointerInRecordings`, default on) is on. "Record system audio" (default on) adds the computer's sound, leaving out Pinpoint's own; "Record the microphone" (default off) adds the microphone. Pinpoint's own windows, such as its main window, are left out of area and screen recordings.
+Every output size goes through `RecordingGeometry.cappedPixelSize`: a size whose long edge is over 1920 pixels (`RecordingGeometry.maxRecordingEdge`) is scaled down to fit, keeping the aspect ratio, which saves encoding work on large and Retina displays. H.264 also needs even dimensions, so `RecordingGeometry.evenPixelSize` then rounds each side down to an even number of at least 2. Frames are captured at up to 30 per second at the best resolution, with a queue depth of 5. They arrive as 4:2:0 YUV (`kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange`, ITU-R 709-2 color matrix, sRGB color space), the format the H.264 encoder takes, so no frame has to be converted from BGRA and each pixel moves 12 bits instead of 32 (`Sources/Pinpoint/CaptureService.swift:191-207`). The pointer is shown when "Show the pointer in recordings" (`showPointerInRecordings`, default on) is on. "Record system audio" (default on) adds the computer's sound, leaving out Pinpoint's own; "Record the microphone" (`recordMicrophone`, default on) adds the microphone, so a spoken explanation ends up in the file and in the [handoff](#handoff-for-coding-agents) transcript. Pinpoint's own windows, such as its main window, are left out of area and screen recordings.
 
 `ScreenRecorder` wraps one `SCStream` with an `SCRecordingOutput` that writes `.mp4` with H.264. It also attaches no-op stream outputs for screen, audio and microphone, since some setups fail to record without them. ScreenCaptureKit calls it on its own queues; it forwards a stream error, a recording failure and "file finished" to the controller on the main actor.
 
 ### One way to finish
 
-Every way a recording ends goes through `finish(_:)`, with a reason of `user` (Stop Recording or the shortcut), `failed` (the stream stopped with an error or the recording output failed) or `quit`. It runs once: the state moves to `finishing` and later calls are ignored.
+Every way a recording ends goes through `finish(_:)`, with a reason of `user` (Stop Recording, the Stop button or the shortcut), `failed` (the stream stopped with an error or the recording output failed) or `quit`. It runs once: the state moves to `finishing` and later calls are ignored.
 
-1. For `user` and `quit` it stops the stream. A failed stream has already stopped.
+1. It closes the outline and controls. For `user` and `quit` it stops the stream; a failed stream has already stopped.
 2. It waits up to 5 seconds for `recordingOutputDidFinishRecording`. A stream error that arrives while finishing also ends the wait.
 3. It keeps the file only if `AVURLAsset` finds a video track whose duration is above zero (`isPlayable`). That keeps a partial recording cut short by an error.
 4. For a playable file it reads a poster frame (at 0 or 0.5 seconds) and calls `LibraryStore.createRecording`.
@@ -265,7 +290,70 @@ A missing or empty source file is rejected. If any step fails, the video is move
 
 ### Recordings in the library
 
-The library and the tray show a play badge on recordings. Opening one (double-click, the tray, or "Play Recording" in the context menu) plays it in the default video player instead of the editor. Dragging it out and "Copy File Path" use the video (`LibraryStore.shareURL`); "Copy Preview Image" copies the poster.
+The library and the tray show a play badge on recordings. Opening one (double-click, the tray, or "Play Recording" in the context menu) plays it in the default video player instead of the editor. Dragging it out and "Copy File Path" use the video (`LibraryStore.shareURL`); "Copy Preview Image" copies the poster. Two more context menu items appear only for recordings, "Copy for AI agent" and "Export Handoff Folder…"; both are described in the next section.
+
+### Handoff for coding agents
+
+A video is hard to hand to a coding agent, so after every recording Pinpoint turns it into something an agent can read: a time-ordered markdown timeline of key frames and what was said. It all happens on this Mac. The transcript comes from on-device speech recognition and nothing is sent to an AI provider. The work is split the usual way: `RecordingHandoff` (`Sources/PinpointCore/RecordingHandoff.swift`) holds the pure, tested logic (joining words into lines, picking frames, writing the markdown), while `RecordingHandoffBuilder` (`Sources/Pinpoint/RecordingHandoffBuilder.swift`, macOS 15 or later) does the AVFoundation and Speech work.
+
+```mermaid
+flowchart TD
+    imported[recordingImported] --> build["RecordingHandoffBuilder.build (detached, utility)"]
+    build --> staging["create handoff.tmp-uuid/frames"]
+    staging --> transcribe[transcribe]
+    transcribe --> hasAudio{audio tracks?}
+    hasAudio -->|no| noteNoAudio[note: no audio]
+    hasAudio -->|yes| speechOk{speech allowed and on-device available?}
+    speechOk -->|no| noteSpeech[note: why not]
+    speechOk -->|yes| mix[mix every audio track into a temp m4a]
+    mix --> recognize["SFSpeechURLRecognitionRequest, on-device only"]
+    recognize --> segments[RecordingHandoff.segments]
+    noteNoAudio --> segments
+    noteSpeech --> segments
+    segments --> sample["sample frames about once a second at 64 px"]
+    sample --> pick[RecordingHandoff.pickKeyFrames]
+    pick --> grab["grab picked frames, JPEG, long edge 1568"]
+    grab --> write["write transcript.json, handoff.json, handoff.md"]
+    write --> swap["replace handoff/ with the staging folder"]
+    swap --> notify["post .pinpointLibraryChanged"]
+```
+
+**When it runs.** `recordingImported` calls `RecordingHandoffBuilder.shared.build(id, store:)` as its last step. The build runs in a detached utility-priority task. The builder keeps one task per capture: a second request for the same capture joins the running task instead of starting another. When the task ends, successfully or not, the builder forgets it and posts `.pinpointLibraryChanged`. A failure is only logged (`PinpointLog.storage`); there is no alert, because nobody asked for the handoff yet.
+
+**Transcript.** All audio tracks (system audio and the microphone may be separate tracks) are put into one `AVMutableComposition` and exported as a temporary `pinpoint-handoff-<uuid>.m4a`, which is removed afterwards. `SFSpeechURLRecognitionRequest` reads it with `requiresOnDeviceRecognition` and punctuation on, using the Mac's language and falling back to US English. A small delegate collects the words of every final result, since long audio can produce several. `RecordingHandoff.segments` joins the words into lines, starting a new line after a pause longer than 1.2 seconds or once a line runs 12 seconds. If there is no transcript, the handoff carries a note saying why:
+
+| Situation | Note |
+|---|---|
+| No audio track | The recording has no audio; turn on Record Microphone in the menu bar menu |
+| Speech recognition not allowed | Speech recognition is off for Pinpoint (macOS asks once, on the first build, if it never has) |
+| No on-device recognizer for the language | On-device recognition isn't available for this Mac's language |
+| The audio couldn't be mixed | The recording's audio couldn't be read |
+
+A recognition error with no words is logged and leaves no note, so the markdown says nothing was said.
+
+**Key frames.** An `AVAssetImageGenerator` samples the video about once a second (the step grows for long videos so there are at most 600 samples, plus one just before the end) at 64 pixels, and each sample becomes a 16 by 16 grayscale signature. `RecordingHandoff.pickKeyFrames` then chooses the times worth keeping:
+
+- the first and last sample always;
+- every sample whose signature differs from the last kept change by more than 0.06 (measuring against the last change, not the previous sample, means slow scrolling still adds up to a change);
+- the sample nearest the start of each spoken line, ranked just below real changes so each line tends to keep its screen;
+- at least 2 seconds apart and at most 24 frames, keeping the largest changes first.
+
+A second generator grabs the chosen times at full quality, capped at a long edge of 1568 pixels (a size coding agents accept without resizing), and writes them as JPEGs named `NNNN-m-ss.jpg`.
+
+**Files and the swap.** Everything is written into a staging folder, `<capture>/handoff.tmp-<uuid>/`, then moved into place as `<capture>/handoff/`, replacing an older handoff. If any step throws, the staging folder is removed and an existing handoff is left alone. The folder holds:
+
+- `frames/`, the key frame JPEGs;
+- `transcript.json`, the spoken lines with start and end times in seconds;
+- `handoff.json`, a `HandoffRecord` (name, app, length, lines, frames and the transcript note) from which the markdown can be written again with other paths;
+- `handoff.md`, with absolute paths to the frames and the video.
+
+`handoff.md` starts with the name, app, length, video path and counts, a one-line instruction to read the timeline in order, and the transcript note if there is one. The timeline lists frames (`**0:12** ![Screen at 0:12](...)`) and quoted lines (`**0:12–0:15** "..."`) sorted by time, a frame before a line at the same second. Paths with spaces or parentheses are wrapped in angle brackets so the image links still work.
+
+**Copy for AI agent** (`LibraryModel.copyForAgent`) puts `handoff.md` on the clipboard as text, ready to paste into a coding agent that can read local files. If the handoff is missing or still being built, the status line says "Preparing handoff…" and the copy waits for the build (`RecordingHandoffBuilder.markdownURL` starts one or joins the running one). A recording made before this feature gets its handoff the first time this is used.
+
+**Export Handoff Folder…** (`LibraryModel.exportHandoff`) asks for a destination with a save panel, makes sure the handoff exists, and writes a self-contained copy: `frames/`, `transcript.json`, the video and a fresh `handoff.md` written from `handoff.json` with relative paths. If the destination already exists (the save panel has already asked), the old folder goes to the Trash rather than being deleted. The new `handoff.md` is then shown in Finder.
+
+Both items need macOS 15; on older systems they only show a status message.
 
 ---
 
@@ -299,7 +387,7 @@ The alert explains that macOS only applies a new grant after the app restarts, s
 
 Other errors show a standard `NSAlert`.
 
-The microphone has its own permission, asked for only when a recording starts with "Record the microphone" on. Refusing it does not stop the recording: it goes ahead without the microphone, and a notice explains where to allow it in System Settings → Privacy & Security → Microphone.
+The microphone has its own permission, asked for only when a recording starts with "Record the microphone" on. Since that setting is on by default, the question normally comes with the first recording. Refusing it does not stop the recording: it goes ahead without the microphone, and a notice explains where to allow it in System Settings → Privacy & Security → Microphone.
 
 ---
 
@@ -340,7 +428,7 @@ sequenceDiagram
 3. **Edit.** If "open editor after capture" is on, the capture opens in the main window. Creating the `EditorModel` starts on-device analysis. If auto-redact on capture is on, the delegate waits for that analysis (polling every 0.25 seconds, giving up after 40 tries) and then adds blur markup items.
 4. **Background naming.** `postProcess` runs a detached utility-priority task: OCR without face detection, an offline name from the first meaningful text line, and optionally an AI name and tags. When it finishes on the main actor it does not clobber edits: if the capture is open, it only replaces the name if the user has not changed it and only sets tags if there are none, then writes the editor's meta (otherwise its own result) with a single `writeMeta`. A client, AI naming or write failure is logged with `PinpointLog` instead of being dropped silently; OCR failure still yields an empty analysis.
 
-A recording takes a shorter path through `recordingImported(_:poster:)`: the library is told it changed and, if "open editor after capture" is on, the video opens in the default player. Nothing is copied to the clipboard and auto-redact does not run. When there is a real poster frame, `postProcess` runs on it; for a recording, an offline name found in the poster's text becomes "Recording: <name>", and when no text is found the provisional name ("<app> recording <date>") stays. An AI name, when on, replaces either.
+A recording takes a shorter path through `recordingImported(_:poster:)`: the library is told it changed and, if "open editor after capture" is on, the video opens in the default player. Nothing is copied to the clipboard and auto-redact does not run. When there is a real poster frame, `postProcess` runs on it; for a recording, an offline name found in the poster's text becomes "Recording: <name>", and when no text is found the provisional name ("<app> recording <date>") stays. An AI name, when on, replaces either. Finally it starts the [handoff build](#handoff-for-coding-agents) in the background.
 
 Settings and their defaults live in `Sources/Pinpoint/AppSettings.swift`; see [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md). Editing the capture is covered in [`../editor/markup-and-rendering.md`](../editor/markup-and-rendering.md).
 

@@ -273,12 +273,57 @@ public final class KeyVault: @unchecked Sendable {
     }
 }
 
+/// Which accounts hold a saved secret, noted outside the keychain (no secret values) so checking "is AI set up?"
+/// at launch doesn't open the keychain, which asks for access after every update of a build without an Apple team ID.
+public final class KeyPresence: @unchecked Sendable {
+    private let defaults: UserDefaults
+    private let key: String
+    private let lock = NSLock()
+
+    public init(defaults: UserDefaults = .standard, key: String = "savedSecretAccounts") {
+        self.defaults = defaults
+        self.key = key
+    }
+
+    /// nil when this account was never noted (an older install), so the caller has to look in the keychain once.
+    public func has(_ account: String) -> Bool? {
+        lock.lock(); defer { lock.unlock() }
+        return (defaults.dictionary(forKey: key) as? [String: Bool])?[account]
+    }
+
+    public func note(_ account: String, saved: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        var all = (defaults.dictionary(forKey: key) as? [String: Bool]) ?? [:]
+        guard all[account] != saved else { return }
+        all[account] = saved
+        defaults.set(all, forKey: key)
+    }
+}
+
 public enum Keychain {
     public static let service = "app.pinpoint.apikeys"
     private static let vault = KeyVault(service: service)
+    private static let presence = KeyPresence()
 
-    public static func get(_ account: String) -> String { vault.get(account) }
+    public static func get(_ account: String) -> String {
+        let v = vault.get(account)
+        // An empty result can also mean access was denied, so only a found key updates the note here.
+        if !v.isEmpty { presence.note(account, saved: true) }
+        return v
+    }
 
     @discardableResult
-    public static func set(_ value: String, for account: String) -> Bool { vault.set(value, for: account) }
+    public static func set(_ value: String, for account: String) -> Bool {
+        let ok = vault.set(value, for: account)
+        if ok { presence.note(account, saved: !value.isEmpty) }
+        return ok
+    }
+
+    /// Whether a secret is saved, without touching the keychain once it has been noted.
+    public static func has(_ account: String) -> Bool {
+        if let known = presence.has(account) { return known }
+        let found = !get(account).isEmpty
+        presence.note(account, saved: found)
+        return found
+    }
 }

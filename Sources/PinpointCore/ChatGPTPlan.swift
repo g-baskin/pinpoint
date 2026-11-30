@@ -122,6 +122,11 @@ public final class ChatGPTAccount: @unchecked Sendable {
         return cached
     }
     public var isSignedIn: Bool { credentials != nil }
+    /// Signed in as far as the app can tell without opening the keychain (used for launch-time UI).
+    public var probablySignedIn: Bool {
+        lock.lock(); let c = cached; lock.unlock()
+        return c != nil || Keychain.has(credsKey)
+    }
     public var email: String? { credentials?.email }
 
     @discardableResult

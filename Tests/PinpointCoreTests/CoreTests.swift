@@ -345,6 +345,10 @@ final class RecordingTests: XCTestCase {
         XCTAssertTrue(RecordingGeometry.evenPixelSize(width: 801, height: 600.7) == (800, 600))
         XCTAssertTrue(RecordingGeometry.evenPixelSize(width: 1, height: .nan) == (2, 2))
         XCTAssertTrue(RecordingGeometry.evenPixelSize(width: 3024, height: 1964) == (3024, 1964))
+        XCTAssertTrue(RecordingGeometry.cappedPixelSize(width: 3456, height: 2234) == (1920, 1240))
+        XCTAssertTrue(RecordingGeometry.cappedPixelSize(width: 1200, height: 3000) == (768, 1920))
+        XCTAssertTrue(RecordingGeometry.cappedPixelSize(width: 1601, height: 900) == (1600, 900))
+        XCTAssertTrue(RecordingGeometry.cappedPixelSize(width: .nan, height: 10) == (2, 10))
     }
 
     func testFileNameAndDelayOptions() {
@@ -509,5 +513,166 @@ final class KeyVaultTests: XCTestCase {
         XCTAssertEqual(v.get("openai"), "")
         XCTAssertFalse(v.set("one", for: "openai"))
         XCTAssertEqual(items.store["s/" + KeyVault.account], junk)
+    }
+}
+
+final class RecordingHandoffTests: XCTestCase {
+    private func sig(_ v: UInt8) -> [UInt8] { [UInt8](repeating: v, count: 16) }
+
+    func testSegmentsSplitOnGapsAndLength() {
+        let words = [
+            TranscriptWord(text: "Click", start: 0, duration: 0.4), TranscriptWord(text: "save", start: 0.5, duration: 0.4),
+            TranscriptWord(text: "Then", start: 3, duration: 0.3), TranscriptWord(text: " ", start: 3.4, duration: 0.1),
+        ] + (0..<20).map { TranscriptWord(text: "w\($0)", start: 10 + Double($0), duration: 0.5) }
+        let segs = RecordingHandoff.segments(words: words)
+        XCTAssertEqual(segs[0], TranscriptSegment(start: 0, end: 0.9, text: "Click save"))
+        XCTAssertEqual(segs[1].text, "Then", "a pause over 1.2 s starts a new line; blank words are dropped")
+        XCTAssertEqual(segs.count, 4, "20 s of steady talk splits into lines of at most 12 s")
+        XCTAssertTrue(segs.dropFirst(2).allSatisfy { $0.end - $0.start <= 12 })
+        XCTAssertTrue(RecordingHandoff.segments(words: []).isEmpty)
+    }
+
+    func testDistanceAndSignature() {
+        XCTAssertEqual(RecordingHandoff.distance(sig(0), sig(0)), 0)
+        XCTAssertEqual(RecordingHandoff.distance(sig(0), sig(255)), 1)
+        XCTAssertEqual(RecordingHandoff.distance(sig(0), []), 1)
+        let s = RecordingHandoff.signature(makeImage())
+        XCTAssertEqual(s.count, 256)
+        XCTAssertEqual(RecordingHandoff.distance(s, RecordingHandoff.signature(makeImage())), 0)
+    }
+
+    func testPickKeyFramesFirstLastAndChanges() {
+        var samples = (0...20).map { FrameSample(time: Double($0), signature: sig(10)) }
+        samples[8].signature = sig(200)
+        for i in 9...20 { samples[i].signature = sig(200) }
+        let times = RecordingHandoff.pickKeyFrames(samples: samples, speechStarts: [])
+        XCTAssertEqual(times, [0, 8, 20], "first, the change, and last; an unchanged screen adds nothing")
+    }
+
+    func testPickKeyFramesSpacingCapAndSpeechAnchors() {
+        let flicker: [FrameSample] = (0...100).map { i in
+            let level: UInt8 = i % 2 == 0 ? 0 : UInt8(min(255, 20 + i * 2))
+            return FrameSample(time: Double(i) * 0.5, signature: sig(level))
+        }
+        let times = RecordingHandoff.pickKeyFrames(samples: flicker, speechStarts: [], maxCount: 10)
+        XCTAssertEqual(times.count, 10)
+        XCTAssertTrue(times.contains(0) && times.contains(50))
+        XCTAssertTrue(zip(times, times.dropFirst()).allSatisfy { $1 - $0 >= 2 })
+
+        let still = (0...30).map { FrameSample(time: Double($0), signature: sig(50)) }
+        XCTAssertEqual(RecordingHandoff.pickKeyFrames(samples: still, speechStarts: [10.2, 11, 20.6]), [0, 10, 21, 30],
+                       "one frame near each spoken line, still kept 2 s apart")
+        XCTAssertTrue(RecordingHandoff.pickKeyFrames(samples: [], speechStarts: [1]).isEmpty)
+    }
+
+    func testTimestampAndFrameName() {
+        XCTAssertEqual(RecordingHandoff.timestamp(0), "0:00")
+        XCTAssertEqual(RecordingHandoff.timestamp(72.9), "1:12")
+        XCTAssertEqual(RecordingHandoff.timestamp(3725), "1:02:05")
+        XCTAssertEqual(RecordingHandoff.frameFileName(index: 0, time: 12.4), "0001-0-12.jpg")
+    }
+
+    func testMarkdownInterleavesByTime() {
+        let r = HandoffRecord(name: "Bug", app: "Safari", duration: 30,
+                              segments: [TranscriptSegment(start: 12, end: 18, text: "This button does nothing")],
+                              frames: [KeyFrame(time: 0, file: "0001-0-00.jpg"), KeyFrame(time: 12, file: "0002-0-12.jpg")],
+                              transcriptNote: nil)
+        let md = RecordingHandoff.markdown(r, frameDirectory: "/tmp/my cap/frames", videoPath: "/tmp/my cap/recording.mp4")
+        XCTAssertTrue(md.contains("- App: Safari"))
+        XCTAssertTrue(md.contains("- Length: 0:30"))
+        let frame = try? XCTUnwrap(md.range(of: "**0:12** ![Screen at 0:12](</tmp/my cap/frames/0002-0-12.jpg>)"))
+        let speech = try? XCTUnwrap(md.range(of: "**0:12–0:18** \"This button does nothing\""))
+        XCTAssertNotNil(frame); XCTAssertNotNil(speech)
+        if let frame, let speech { XCTAssertLessThan(frame.lowerBound, speech.lowerBound, "the screen comes before the words at the same time") }
+        XCTAssertFalse(md.contains("No transcript"))
+        let rel = RecordingHandoff.markdown(r, frameDirectory: "frames", videoPath: "recording.mp4")
+        XCTAssertTrue(rel.contains("](frames/0001-0-00.jpg)"))
+    }
+
+    func testMarkdownExplainsMissingTranscript() {
+        let r = HandoffRecord(name: "Quiet", app: nil, duration: 5, segments: [], frames: [KeyFrame(time: 0, file: "0001-0-00.jpg")],
+                              transcriptNote: "the recording has no audio.")
+        let md = RecordingHandoff.markdown(r, frameDirectory: "frames", videoPath: "recording.mp4")
+        XCTAssertTrue(md.contains("> No transcript: the recording has no audio."))
+        XCTAssertFalse(md.contains("App:"))
+        let silent = HandoffRecord(name: "Quiet", app: nil, duration: 5, segments: [], frames: [], transcriptNote: nil)
+        XCTAssertTrue(RecordingHandoff.markdown(silent, frameDirectory: "frames", videoPath: "v.mp4").contains("Nothing was said"))
+    }
+
+    func testRecordRoundTripsAndPaths() throws {
+        let r = HandoffRecord(name: "A", app: "B", duration: 1, segments: [TranscriptSegment(start: 0, end: 1, text: "hi")],
+                              frames: [KeyFrame(time: 0, file: "f.jpg")], transcriptNote: nil)
+        XCTAssertEqual(try JSONDecoder().decode(HandoffRecord.self, from: JSONEncoder().encode(r)), r)
+        let store = LibraryStore(root: FileManager.default.temporaryDirectory.appendingPathComponent("pinpoint-test-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        let id = UUID()
+        XCTAssertEqual(store.handoffFolder(id), store.folder(id).appendingPathComponent("handoff", isDirectory: true))
+        XCTAssertEqual(store.handoffMarkdownURL(id).lastPathComponent, "handoff.md")
+        XCTAssertEqual(store.handoffMarkdownURL(id).deletingLastPathComponent().lastPathComponent, "handoff")
+    }
+}
+
+final class SelectionAdjustTests: XCTestCase {
+    let r = CGRect(x: 100, y: 100, width: 200, height: 100)
+    let bounds = CGRect(x: 0, y: 0, width: 1000, height: 800)
+
+    func testHandleHitTesting() {
+        XCTAssertEqual(SelectionAdjust.handle(at: CGPoint(x: 103, y: 98), in: r), .topLeft)
+        XCTAssertEqual(SelectionAdjust.handle(at: CGPoint(x: 300, y: 200), in: r), .bottomRight)
+        XCTAssertEqual(SelectionAdjust.handle(at: CGPoint(x: 180, y: 104), in: r), .top)
+        XCTAssertEqual(SelectionAdjust.handle(at: CGPoint(x: 297, y: 150), in: r), .right)
+        XCTAssertNil(SelectionAdjust.handle(at: CGPoint(x: 200, y: 150), in: r))
+        XCTAssertNil(SelectionAdjust.handle(at: CGPoint(x: 50, y: 50), in: r))
+    }
+
+    func testResizeMovesOnlyDraggedEdges() {
+        XCTAssertEqual(SelectionAdjust.resize(r, handle: .right, to: CGPoint(x: 400, y: 999), bounds: bounds),
+                       CGRect(x: 100, y: 100, width: 300, height: 100))
+        XCTAssertEqual(SelectionAdjust.resize(r, handle: .topLeft, to: CGPoint(x: 50, y: 60), bounds: bounds),
+                       CGRect(x: 50, y: 60, width: 250, height: 140))
+        XCTAssertEqual(SelectionAdjust.resize(r, handle: .bottom, to: CGPoint(x: 0, y: 2000), bounds: bounds),
+                       CGRect(x: 100, y: 100, width: 200, height: 700))
+    }
+
+    func testResizeKeepsMinimumSideAndBounds() {
+        let tiny = SelectionAdjust.resize(r, handle: .left, to: CGPoint(x: 900, y: 150), bounds: bounds)
+        XCTAssertEqual(tiny, CGRect(x: 284, y: 100, width: 16, height: 100))
+        let clamped = SelectionAdjust.resize(r, handle: .topLeft, to: CGPoint(x: -50, y: -50), bounds: bounds)
+        XCTAssertEqual(clamped, CGRect(x: 0, y: 0, width: 300, height: 200))
+    }
+
+    func testMoveStaysInsideBounds() {
+        XCTAssertEqual(SelectionAdjust.move(r, by: CGSize(width: 10, height: -20), within: bounds), CGRect(x: 110, y: 80, width: 200, height: 100))
+        XCTAssertEqual(SelectionAdjust.move(r, by: CGSize(width: 5000, height: -5000), within: bounds), CGRect(x: 800, y: 0, width: 200, height: 100))
+    }
+
+    func testControlOriginPrefersBelowThenAboveThenInside() {
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 875)
+        let size = CGSize(width: 160, height: 36)
+        let mid = CGRect(x: 400, y: 300, width: 400, height: 300)
+        XCTAssertEqual(RecordingGeometry.controlOrigin(around: mid, size: size, in: screen), CGPoint(x: 520, y: 254))
+        let low = CGRect(x: 400, y: 10, width: 400, height: 300)
+        XCTAssertEqual(RecordingGeometry.controlOrigin(around: low, size: size, in: screen), CGPoint(x: 520, y: 320))
+        XCTAssertEqual(RecordingGeometry.controlOrigin(around: screen, size: size, in: screen), CGPoint(x: 640, y: 24))
+        let leftEdge = CGRect(x: 0, y: 300, width: 40, height: 100)
+        XCTAssertEqual(RecordingGeometry.controlOrigin(around: leftEdge, size: size, in: screen).x, 4)
+    }
+}
+
+final class KeyPresenceTests: XCTestCase {
+    func testNotesSavedAccountsWithoutValues() {
+        let name = "KeyPresenceTests-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: name)!
+        defer { d.removePersistentDomain(forName: name) }
+        let p = KeyPresence(defaults: d)
+        XCTAssertNil(p.has("openai"))
+        p.note("openai", saved: true)
+        p.note("anthropic", saved: false)
+        XCTAssertEqual(p.has("openai"), true)
+        XCTAssertEqual(p.has("anthropic"), false)
+        p.note("openai", saved: false)
+        XCTAssertEqual(p.has("openai"), false)
+        XCTAssertEqual(KeyPresence(defaults: d).has("anthropic"), false)
+        XCTAssertEqual(d.dictionary(forKey: "savedSecretAccounts") as? [String: Bool], ["openai": false, "anthropic": false])
     }
 }

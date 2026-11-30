@@ -6,11 +6,11 @@ kind: class
 entity_type: class
 target: Pinpoint
 path: "Sources/Pinpoint/ScreenRecorder.swift"
-lines: "6-268"
+lines: "6-277"
 language: swift
 status: developing
 partial_scan: false
-last_commit_hash: "cfaed51"
+last_commit_hash: "c795d7b"
 created: 2026-11-30
 updated: 2026-11-30
 depends_on:
@@ -20,6 +20,7 @@ depends_on:
   - "[[LibraryStore]]"
   - "[[AppSettings]]"
   - "[[PinpointLog]]"
+  - "[[RecordingOutline]]"
 used_by:
   - "[[AppDelegate]]"
 tested_by: []
@@ -33,6 +34,7 @@ related:
   - "[[CaptureService]]"
   - "[[Countdown]]"
   - "[[LibraryStore]]"
+  - "[[RecordingOutline]]"
 ---
 
 # ScreenRecorder (and RecordingController)
@@ -88,18 +90,18 @@ final class RecordingController {
 
 ### RecordingController
 
-- `onChange` fires on every `state` change (`ScreenRecorder.swift:74`). `holdsRecording` is true while starting, recording or finishing, when a file may exist that must be saved before quitting (`:90-91`).
-- `record(_:app:delay:)` runs only from `.idle`. With a delay it enters `.countdown` and awaits [[Countdown]] `run(seconds:on:)` on the target's screen; a cancelled countdown returns to `.idle` (`ScreenRecorder.swift:93-100`).
-- It then enters `.starting`, drops the microphone when access is denied (asking once when undetermined), builds `RecordingOptions` from [[AppSettings]], picks a temp folder `pinpoint-<uuid>` with a `RecordingGeometry.fileName` file, and starts a `ScreenRecorder` from `CaptureService.recordingSetup` (`ScreenRecorder.swift:101-117`, `:242-248`).
-- A start failure resets, then shows the permission help or `onError`; if a quit arrived while starting, it calls the quit callback instead (`ScreenRecorder.swift:118-124`).
-- On success it moves to `.recording` and sets `startedAt`, unless a stop already moved state on. A pending quit finishes at once; a denied microphone posts a notice through `onNotice` (`ScreenRecorder.swift:125-137`).
-- `stop()` calls `finish(.user)` (`ScreenRecorder.swift:140`). `stopForQuit(_:)`: idle calls `done` at once, countdown cancels it then calls `done`, starting stores `done` for later, recording or finishing runs `finish(.quit)`, waits up to 10 s for `.idle`, then calls `done` (`:142-150`, `:219-221`).
-- `recorderStopped` turns a stream error while recording into `finish(.failed)`; during finishing it counts as the file being done (`ScreenRecorder.swift:152-159`). `recorderFileFinished` resumes the waiter (`:161-166`).
-- `finish(_:)` runs once, only from `.recording`: it enters `.finishing`, stops the stream unless the stream already failed, and waits up to 5 s for the file (`ScreenRecorder.swift:168-173`, `:206-217`).
-- A playable file gets a poster frame and is imported with `LibraryStore.createRecording` under the name "`<app or Screen>` recording `<date>`"; a failed stream that still saved a file posts "Recording stopped early: …. Saved what was recorded." A save error is reported, except on quit (`ScreenRecorder.swift:178-191`).
-- No playable file: on quit it only logs; on a stream failure it shows the permission help or "Recording stopped: …. Nothing was saved."; after a user stop it reports that no playable video was produced (`ScreenRecorder.swift:192-199`).
-- It resets to `.idle` before calling `onImported` or any alert, so a modal dialog never holds the recorder in `.finishing`. Reset deletes the temp file and folder when nothing was imported, else just the empty temp folder (`ScreenRecorder.swift:200-204`, `:223-235`).
-- `isPlayable` needs the file to exist and `AVURLAsset` to report a video track with a positive duration (`ScreenRecorder.swift:250-257`). `posterFrame` uses `AVAssetImageGenerator` at 0 s, then 0.5 s, and returns nil when neither reads (`:259-267`).
+- `onChange` fires on every `state` change (`ScreenRecorder.swift:74`). `holdsRecording` is true while starting, recording or finishing, when a file may exist that must be saved before quitting (`:91-92`).
+- `record(_:app:delay:)` runs only from `.idle`. With a delay it enters `.countdown` and awaits [[Countdown]] `run(seconds:on:)` on the target's screen; a cancelled countdown returns to `.idle` (`ScreenRecorder.swift:94-101`).
+- It then enters `.starting`, drops the microphone when access is denied (asking once when undetermined), builds `RecordingOptions` from [[AppSettings]], picks a temp folder `pinpoint-<uuid>` with a `RecordingGeometry.fileName` file, and starts a `ScreenRecorder` from `CaptureService.recordingSetup` (`ScreenRecorder.swift:102-118`, `:251-257`).
+- A start failure resets, then shows the permission help or `onError`; if a quit arrived while starting, it calls the quit callback instead (`ScreenRecorder.swift:119-125`).
+- On success it moves to `.recording`, sets `startedAt` and shows a [[RecordingOutline]] for the target, passing `startedAt` and an `onStop` closure that calls `stop()`, so the outline's Stop button ends the recording. A stop that already moved state on skips this. A pending quit finishes at once; a denied microphone posts a notice through `onNotice` (`ScreenRecorder.swift:126-139`).
+- `stop()` calls `finish(.user)` (`ScreenRecorder.swift:142`). `stopForQuit(_:)`: idle calls `done` at once, countdown cancels it then calls `done`, starting stores `done` for later, recording or finishing runs `finish(.quit)`, waits up to 10 s for `.idle`, then calls `done` (`:144-152`, `:222-224`).
+- `recorderStopped` turns a stream error while recording into `finish(.failed)`; during finishing it counts as the file being done (`ScreenRecorder.swift:154-161`). `recorderFileFinished` resumes the waiter (`:163-168`).
+- `finish(_:)` runs once, only from `.recording`: it enters `.finishing`, closes the outline and its controls, stops the stream unless the stream already failed, and waits up to 5 s for the file (`ScreenRecorder.swift:170-176`, `:209-220`, `:241-244`).
+- A playable file gets a poster frame and is imported with `LibraryStore.createRecording` under the name "`<app or Screen>` recording `<date>`"; a failed stream that still saved a file posts "Recording stopped early: …. Saved what was recorded." A save error is reported, except on quit (`ScreenRecorder.swift:181-194`).
+- No playable file: on quit it only logs; on a stream failure it shows the permission help or "Recording stopped: …. Nothing was saved."; after a user stop it reports that no playable video was produced (`ScreenRecorder.swift:195-202`).
+- It resets to `.idle` before calling `onImported` or any alert, so a modal dialog never holds the recorder in `.finishing`. Reset deletes the temp file and folder when nothing was imported, else just the empty temp folder, and closes the outline too (`ScreenRecorder.swift:203-206`, `:226-239`).
+- `isPlayable` needs the file to exist and `AVURLAsset` to report a video track with a positive duration (`ScreenRecorder.swift:259-266`). `posterFrame` uses `AVAssetImageGenerator` at 0 s, then 0.5 s, and returns nil when neither reads (`:268-276`).
 
 ## Called by
 
@@ -111,8 +113,8 @@ No Windows counterpart; the Windows preview has no screen recording.
 
 ## Related
 
-[[AppDelegate]] · [[CaptureService]] · [[Countdown]] · [[RecordingGeometry]] · [[LibraryStore]] · [[CaptureMeta]] · [[AppSettings]]
+[[AppDelegate]] · [[CaptureService]] · [[Countdown]] · [[RecordingGeometry]] · [[RecordingOutline]] · [[LibraryStore]] · [[CaptureMeta]] · [[AppSettings]]
 
 ## Sources
 
-- `Sources/Pinpoint/ScreenRecorder.swift` (lines 1-268)
+- `Sources/Pinpoint/ScreenRecorder.swift` (lines 1-277)

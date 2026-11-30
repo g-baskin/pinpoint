@@ -59,6 +59,10 @@ public final class LibraryStore: @unchecked Sendable {
     public func thumbURL(_ id: UUID) -> URL { folder(id).appendingPathComponent("thumb.jpg") }
     public func metaURL(_ id: UUID) -> URL { folder(id).appendingPathComponent("meta.json") }
     static let recordingFile = "recording.mp4"
+    /// A recording's handoff for coding agents: frames/, transcript.json, handoff.json and handoff.md.
+    public func handoffFolder(_ id: UUID) -> URL { folder(id).appendingPathComponent("handoff", isDirectory: true) }
+    public func handoffMarkdownURL(_ id: UUID) -> URL { handoffFolder(id).appendingPathComponent("handoff.md") }
+    public func handoffRecordURL(_ id: UUID) -> URL { handoffFolder(id).appendingPathComponent("handoff.json") }
 
     static let encoder: JSONEncoder = {
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]; e.dateEncodingStrategy = .iso8601; return e

@@ -175,7 +175,7 @@ enum CaptureService {
         case .window(let w, _):
             guard let win = content.windows.first(where: { $0.windowID == w.id }) else { throw CaptureError.noWindow }
             filter = SCContentFilter(desktopIndependentWindow: win)
-            size = RecordingGeometry.evenPixelSize(width: win.frame.width * scale, height: win.frame.height * scale)
+            size = RecordingGeometry.cappedPixelSize(width: win.frame.width * scale, height: win.frame.height * scale)
         case .area, .screen:
             let id = displayID(screen)
             guard let display = content.displays.first(where: { $0.displayID == id }) else { throw CaptureError.noDisplay }
@@ -183,9 +183,9 @@ enum CaptureService {
             filter = SCContentFilter(display: display, excludingApplications: ours, exceptingWindows: [])
             if case .area(let px, _) = target {
                 sourceRect = RecordingGeometry.sourceRect(pixelRect: px, scale: scale)
-                size = RecordingGeometry.evenPixelSize(width: px.width, height: px.height)
+                size = RecordingGeometry.cappedPixelSize(width: px.width, height: px.height)
             } else {
-                size = RecordingGeometry.evenPixelSize(width: CGFloat(display.width) * scale, height: CGFloat(display.height) * scale)
+                size = RecordingGeometry.cappedPixelSize(width: CGFloat(display.width) * scale, height: CGFloat(display.height) * scale)
             }
         }
         let config = SCStreamConfiguration()
@@ -196,6 +196,10 @@ enum CaptureService {
         config.captureResolution = .best
         config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
         config.queueDepth = 5
+        // The H.264 encoder takes 4:2:0 YUV, so capturing in it skips a BGRA-to-YUV pass per frame and moves 12 bits a pixel instead of 32.
+        config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        config.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
+        config.colorSpaceName = CGColorSpace.sRGB
         config.capturesAudio = options.systemAudio
         config.excludesCurrentProcessAudio = true
         config.captureMicrophone = options.microphone

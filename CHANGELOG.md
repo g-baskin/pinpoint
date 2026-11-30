@@ -7,6 +7,22 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ## [Unreleased]
 
+### Added
+
+- **Recording handoff for coding agents.** After each recording, Pinpoint builds a handoff in the background, entirely on this Mac: a timestamped transcript of what you said (on-device speech recognition), key frames saved as images, and a handoff.md that puts both in time order. In the library, right-click a recording and choose Copy for AI agent to paste it into your coding agent, or Export Handoff Folder… for a self-contained folder with the frames, transcript and video. Older recordings get their handoff the first time you copy or export it. If there's no transcript (no audio, speech recognition turned off, or on-device recognition not available for your language), the handoff says why and still has the frames.
+- **Record Microphone in the menu bar menu.** A checkmark item turns the microphone on or off for recordings without opening Settings.
+- **Stop button next to the recording.** While you record, a small control with the elapsed time and a Stop button sits just outside the red frame (inside it for a full-screen recording). It never appears in the video.
+- **Adjust the recording area before you start.** After you drag an area (or click a panel) to record, drag its edges or corners to resize it, or its middle to move it, then click Record or press Return. Drag outside it to start over.
+
+### Changed
+
+- **Recording uses less processing.** Pinpoint now captures the screen in the format the video encoder uses, so it no longer converts every frame first. Recordings stay smooth with less work for your Mac. Large recordings are also scaled to at most 1920 pixels on the long side, which cuts the encoding work and file size by about two thirds on a Retina screen while keeping text readable.
+- **The microphone is on by default for recordings,** so your voice is recorded and transcribed. If you turned it off before, it stays off. If Pinpoint isn't allowed to use the microphone, the recording continues without it and a notice says so.
+
+### Fixed
+
+- **No keychain password prompt when Pinpoint starts.** After an update, macOS asks once before Pinpoint can read your saved AI keys. That request now comes the first time you actually use AI instead of at every launch after an update. Pinpoint keeps a note of which keys are saved (never the keys themselves) to show whether AI is set up.
+
 ## [0.3.0] - 2026-11-30
 
 Screen recording comes to the Mac app. Record an area, a window or the full screen to an MP4 with system audio and, if you want, the microphone, with a red outline showing what's being recorded. This release also adds a capture delay countdown and a setting to include the pointer in screenshots, and macOS now asks for keychain access once after an update instead of once for each saved key. Download `Pinpoint-0.3.0.zip` from the release page and install it over 0.2.4; your permission, settings, keys and captures carry over. Recording needs macOS 15 or later. The Windows preview is unchanged and stays at 0.2.4.

@@ -11,7 +11,7 @@ enum SelectionResult {
 
 /// Full-screen overlay over a frozen screenshot. Drag = region; click = window; edge/F/Return = whole screen; A = all screens;
 /// S = scrolling capture of the next pick; Esc or right-click = cancel. In recording mode the pick becomes the recorded area
-/// and scrolling / all-screens are hidden.
+/// and scrolling / all-screens are hidden; a dragged area or clicked panel can then be resized or moved before Record / Return.
 final class SelectionOverlay: NSWindow {
     private var completion: ((SelectionResult) -> Void)?
     let targetScreen: NSScreen
@@ -69,9 +69,10 @@ private final class SelectionView: NSView {
     /// .part = a panel/toolbar/dialog inside a window found by smart selection (level i of n; 0 would be the whole window).
     private enum Hover { case window(WindowInfo, CGRect), part(WindowInfo, CGRect, Int, Int), screen }
     private enum ToolButton: CaseIterable {
-        case fullScreen, allScreens, scrolling, cancel
+        case record, fullScreen, allScreens, scrolling, cancel
         var title: String {
             switch self {
+            case .record: return "Record  (Return)"
             case .scrolling: return "Scrolling  (S)"
             case .fullScreen: return "Full Screen  (F)"
             case .allScreens: return "All Screens  (A)"
@@ -94,6 +95,10 @@ private final class SelectionView: NSView {
     private var scrollAccum: CGFloat = 0
     /// The next pick starts a scrolling capture instead of a still one.
     private var scrollMode: Bool
+    /// Recording mode: the area being adjusted before recording starts, and what the current drag does to it.
+    private var adjusting: CGRect?
+    private enum AdjustDrag { case handle(SelectionHandle), move(from: CGPoint, original: CGRect) }
+    private var adjustDrag: AdjustDrag?
 
     init(frame: CGRect, screen: NSScreen, frozen: CGImage, windows: [WindowInfo], preferWindow: Bool, scrolling: Bool, recording: Bool) {
         self.screen = screen; self.frozen = frozen; self.windows = windows; self.preferWindow = preferWindow
@@ -111,6 +116,14 @@ private final class SelectionView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: .crosshair)
+        if let a = adjusting {
+            addCursorRect(a.insetBy(dx: 8, dy: 8), cursor: .openHand)
+            let t: CGFloat = 8
+            addCursorRect(CGRect(x: a.minX + t, y: a.minY - t, width: max(0, a.width - 2 * t), height: 2 * t), cursor: .resizeUpDown)
+            addCursorRect(CGRect(x: a.minX + t, y: a.maxY - t, width: max(0, a.width - 2 * t), height: 2 * t), cursor: .resizeUpDown)
+            addCursorRect(CGRect(x: a.minX - t, y: a.minY + t, width: 2 * t, height: max(0, a.height - 2 * t)), cursor: .resizeLeftRight)
+            addCursorRect(CGRect(x: a.maxX - t, y: a.minY + t, width: 2 * t, height: max(0, a.height - 2 * t)), cursor: .resizeLeftRight)
+        }
         for (_, r) in toolbarRects() { addCursorRect(r, cursor: .pointingHand) }
     }
 
@@ -203,7 +216,14 @@ private final class SelectionView: NSView {
 
     /// Recording has no scrolling or all-screens mode.
     private var buttons: [ToolButton] {
-        recording ? [.fullScreen, .cancel] : ToolButton.allCases
+        if recording { return adjusting == nil ? [.fullScreen, .cancel] : [.record, .fullScreen, .cancel] }
+        return [.fullScreen, .allScreens, .scrolling, .cancel]
+    }
+
+    private func setAdjusting(_ r: CGRect?) {
+        adjusting = r
+        window?.invalidateCursorRects(for: self)
+        needsDisplay = true
     }
 
     /// Bottom-centre toolbar on every screen.
@@ -227,7 +247,7 @@ private final class SelectionView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         image.draw(in: bounds, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
-        let candidate = dragRect ?? hover.map(rect(of:))
+        let candidate = dragRect ?? adjusting ?? hover.map(rect(of:))
         let sel = candidate.flatMap { Self.isUsable($0) ? $0 : nil }
         let dim = NSBezierPath(rect: bounds)
         if let s = sel { dim.append(NSBezierPath(rect: s)); dim.windingRule = .evenOdd }
@@ -243,7 +263,9 @@ private final class SelectionView: NSView {
             border.stroke()
             let spx = toPixels(s)
             var label = "\(Int(spx.width)) × \(Int(spx.height))"
-            if dragRect == nil, let h = hover {
+            if dragRect == nil, adjusting != nil {
+                label += "   Drag the edges to resize or the middle to move · Return to record · Esc to cancel"
+            } else if dragRect == nil, let h = hover {
                 switch h {
                 case .window(let w, _): label = "\(w.owner)\(w.title.isEmpty ? "" : " — " + w.title)   " + label + (preferWindow ? "" : "   Scroll down for panels")
                 case .part(let w, _, let i, let n): label = "Part of \(w.owner) · \(label) · level \(i) of \(n)   Scroll up = bigger, down = smaller"
@@ -253,9 +275,14 @@ private final class SelectionView: NSView {
             let at = s == bounds ? CGPoint(x: bounds.midX - 160, y: bounds.midY - 14)
                                  : CGPoint(x: s.minX, y: s.minY > 30 ? s.minY - 28 : s.maxY + 6)
             drawLabel(label, at: at)
+            if adjusting != nil, dragRect == nil { drawHandles(s) }
         }
         if dragStart == nil && scrollMode {
             drawLabel("Scrolling capture: click the part that scrolls (such as a sidebar) or drag an area, then scroll down slowly from the top · S to turn off",
+                      at: CGPoint(x: bounds.midX - 420, y: 14))
+            drawToolbar()
+        } else if dragStart == nil && recording && adjusting != nil {
+            drawLabel("Adjust the area, then click Record or press Return · Drag outside it to start over · Esc or right-click to cancel     \(screenInfo)",
                       at: CGPoint(x: bounds.midX - 420, y: 14))
             drawToolbar()
         } else if dragStart == nil && recording {
@@ -267,7 +294,7 @@ private final class SelectionView: NSView {
                       at: CGPoint(x: bounds.midX - 420, y: 14))
             drawToolbar()
         }
-        if dragStart == nil && bounds.contains(mouse) && hoverButton == nil && window?.isKeyWindow == true {
+        if dragStart == nil && adjusting == nil && bounds.contains(mouse) && hoverButton == nil && window?.isKeyWindow == true {
             NSColor.white.withAlphaComponent(0.55).setStroke()
             let cross = NSBezierPath()
             cross.move(to: CGPoint(x: mouse.x, y: 0)); cross.line(to: CGPoint(x: mouse.x, y: bounds.maxY))
@@ -277,9 +304,18 @@ private final class SelectionView: NSView {
         }
     }
 
+    private func drawHandles(_ r: CGRect) {
+        for h in SelectionHandle.allCases {
+            let c = SelectionAdjust.point(h, of: r)
+            let box = NSBezierPath(rect: CGRect(x: c.x - 4, y: c.y - 4, width: 8, height: 8))
+            NSColor.white.setFill(); box.fill()
+            NSColor.systemBlue.setStroke(); box.lineWidth = 1.5; box.stroke()
+        }
+    }
+
     private func drawToolbar() {
         for (b, r) in toolbarRects() {
-            let hot = hoverButton == b || (b == .scrolling && scrollMode)
+            let hot = hoverButton == b || (b == .scrolling && scrollMode) || b == .record
             (hot ? NSColor.systemBlue : NSColor.black.withAlphaComponent(0.78)).setFill()
             NSBezierPath(roundedRect: r, xRadius: 9, yRadius: 9).fill()
             NSColor.white.withAlphaComponent(0.25).setStroke()
@@ -323,6 +359,7 @@ private final class SelectionView: NSView {
 
     private func perform(_ b: ToolButton) {
         switch b {
+        case .record: if let a = adjusting { pick(toPixels(a)) }
         case .fullScreen: pick(fullPixels)
         case .allScreens: onFinish?(.allScreens)
         case .scrolling: toggleScrollMode()
@@ -352,6 +389,11 @@ private final class SelectionView: NSView {
         let p = clampToBounds(convert(event.locationInWindow, from: nil))
         if let b = button(at: p) { pressedButton = true; perform(b); return }
         pressedButton = false
+        if let a = adjusting {
+            if let h = SelectionAdjust.handle(at: p, in: a) { adjustDrag = .handle(h); return }
+            if a.contains(p) { adjustDrag = .move(from: p, original: a); return }
+            setAdjusting(nil)
+        }
         dragStart = p
         dragRect = nil
     }
@@ -360,6 +402,17 @@ private final class SelectionView: NSView {
     override func otherMouseDown(with event: NSEvent) { onFinish?(.cancelled) }
 
     override func mouseDragged(with event: NSEvent) {
+        if let d = adjustDrag, let a = adjusting {
+            let p = convert(event.locationInWindow, from: nil)
+            switch d {
+            case .handle(let h): adjusting = SelectionAdjust.resize(a, handle: h, to: p, bounds: bounds)
+            case .move(let from, let original):
+                adjusting = SelectionAdjust.move(original, by: CGSize(width: p.x - from.x, height: p.y - from.y), within: bounds)
+            }
+            mouse = clampToBounds(p)
+            needsDisplay = true
+            return
+        }
         guard let s = dragStart else { return }
         let p = clampToBounds(convert(event.locationInWindow, from: nil))
         mouse = p
@@ -369,21 +422,23 @@ private final class SelectionView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        defer { dragStart = nil }
+        defer { dragStart = nil; dragRect = nil }
         if pressedButton { pressedButton = false; return }
+        if adjustDrag != nil { adjustDrag = nil; window?.invalidateCursorRects(for: self); return }
         guard dragStart != nil else { return }
         if let r = dragRect, Self.isUsable(r), r.width >= 4, r.height >= 4 {
-            pick(toPixels(r))
+            if recording { setAdjusting(r) } else { pick(toPixels(r)) }
             return
         }
         switch hoverAt(clampToBounds(convert(event.locationInWindow, from: nil))) {
         case .window(let w, let r)?: pick(toPixels(r), window: w)
-        case .part(_, let r, _, _)?: pick(toPixels(r))
+        case .part(_, let r, _, _)?: if recording { setAdjusting(r) } else { pick(toPixels(r)) }
         default: pick(fullPixels)
         }
     }
 
     override func keyDown(with event: NSEvent) {
+        if let a = adjusting, event.keyCode == 36 || event.keyCode == 76 { pick(toPixels(a)); return }  // Return, Enter = record the adjusted area
         switch event.keyCode {
         case 53: onFinish?(.cancelled)                       // Esc
         case 36, 76, 3: pick(fullPixels)                     // Return, Enter, F = this whole screen

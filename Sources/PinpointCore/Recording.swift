@@ -19,6 +19,17 @@ public enum RecordingGeometry {
         return (even(width), even(height))
     }
 
+    /// Longest edge of a recording; larger captures are scaled down to save encoding work.
+    public static let maxRecordingEdge: CGFloat = 1920
+
+    /// The even output size, scaled down to fit `maxEdge` on its long side while keeping the aspect ratio.
+    public static func cappedPixelSize(width: CGFloat, height: CGFloat, maxEdge: CGFloat = maxRecordingEdge) -> (width: Int, height: Int) {
+        let long = max(width, height)
+        guard long.isFinite, long > maxEdge else { return evenPixelSize(width: width, height: height) }
+        let k = maxEdge / long
+        return evenPixelSize(width: width * k, height: height * k)
+    }
+
     /// "Recording 2026-11-30 at 14.05.33.mp4" in the local time zone.
     public static func fileName(date: Date, timeZone: TimeZone = .current) -> String {
         let f = DateFormatter()
@@ -37,6 +48,18 @@ public enum RecordingGeometry {
     /// A rect in global CG coordinates (top-left of the main display) as AppKit's global points.
     public static func appKitRect(cgRect: CGRect, mainScreenHeight: CGFloat) -> CGRect {
         CGRect(x: cgRect.minX, y: mainScreenHeight - cgRect.maxY, width: cgRect.width, height: cgRect.height)
+    }
+
+    /// Where the recording controls go, in AppKit coordinates: centred just below the recorded rect, else just above it,
+    /// else inside its bottom edge (a full-screen recording). `screen` should be the visible frame, clear of the menu bar and Dock.
+    public static func controlOrigin(around r: CGRect, size: CGSize, in screen: CGRect, gap: CGFloat = 10) -> CGPoint {
+        let margin: CGFloat = 4
+        let x = min(max(r.midX - size.width / 2, screen.minX + margin), max(screen.minX + margin, screen.maxX - size.width - margin))
+        let below = r.minY - gap - size.height
+        if below >= screen.minY + margin { return CGPoint(x: x, y: below) }
+        let above = r.maxY + gap
+        if above + size.height <= screen.maxY - margin { return CGPoint(x: x, y: above) }
+        return CGPoint(x: x, y: max(r.minY, screen.minY) + 24)
     }
 
     /// A dark frame at the recorded size, used when no real frame could be read from the video.

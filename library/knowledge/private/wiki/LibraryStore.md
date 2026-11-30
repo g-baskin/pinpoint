@@ -6,11 +6,11 @@ kind: class
 entity_type: service
 target: PinpointCore
 path: "Sources/PinpointCore/Library.swift"
-lines: "35-182"
+lines: "35-186"
 language: swift
 status: developing
 partial_scan: false
-last_commit_hash: "cfaed51"
+last_commit_hash: "c795d7b"
 created: 2026-11-27
 updated: 2026-11-30
 depends_on:
@@ -24,9 +24,11 @@ used_by:
   - "[[EditorModel]]"
   - "[[SettingsView]]"
   - "[[ScreenRecorder]]"
+  - "[[RecordingHandoffBuilder]]"
 tested_by:
   - "Tests/PinpointCoreTests/CoreTests.swift:109 LibraryTests"
   - "Tests/PinpointCoreTests/CoreTests.swift:310 RecordingTests"
+  - "Tests/PinpointCoreTests/CoreTests.swift:598 RecordingHandoffTests.testRecordRoundTripsAndPaths"
 tags:
   - entity
   - pinpointcore
@@ -42,7 +44,7 @@ related:
 
 ## Purpose
 
-The **library** on disk: one folder per capture, `<root>/<uuid>/{original.png, rendered.png, thumb.jpg, meta.json[, recording.mp4]}` (`Sources/PinpointCore/Library.swift:41`). The three images are the **original**, **rendered** and **thumbnail**; a **screen recording** adds its video and uses a poster frame as the original.
+The **library** on disk: one folder per capture, `<root>/<uuid>/{original.png, rendered.png, thumb.jpg, meta.json[, recording.mp4, handoff/]}` (`Sources/PinpointCore/Library.swift:41`). The three images are the **original**, **rendered** and **thumbnail**; a **screen recording** adds its video and uses a poster frame as the original, and later gets a `handoff/` folder for coding agents (see [[RecordingHandoffBuilder]]).
 
 ## API
 
@@ -63,6 +65,9 @@ public final class LibraryStore: @unchecked Sendable {
     public func renderedURL(_ id: UUID) -> URL
     public func thumbURL(_ id: UUID) -> URL
     public func metaURL(_ id: UUID) -> URL
+    public func handoffFolder(_ id: UUID) -> URL
+    public func handoffMarkdownURL(_ id: UUID) -> URL
+    public func handoffRecordURL(_ id: UUID) -> URL
 
     @discardableResult
     public func create(image: CGImage, name: String = "Capture", sourceApp: String? = nil) throws -> CaptureMeta
@@ -83,28 +88,30 @@ public final class LibraryStore: @unchecked Sendable {
 }
 ```
 
-Internal: `func writeThumb(_ image: CGImage, id: UUID) throws` and `static func writeThumb(_:to:)` (480 px JPEG at quality 0.8, `Library.swift:95-100`), `static let recordingFile = "recording.mp4"` (`:61`) and shared ISO-8601 `encoder`/`decoder` (`:63-66`).
+Internal: `func writeThumb(_ image: CGImage, id: UUID) throws` and `static func writeThumb(_:to:)` (480 px JPEG at quality 0.8, `Library.swift:99-104`), `static let recordingFile = "recording.mp4"` (`:61`) and shared ISO-8601 `encoder`/`decoder` (`:67-70`).
 
 ## Behaviour
 
 - `defaultRoot` is `~/Pictures/Pinpoint` (`Library.swift:47-49`).
-- `create` writes the original, a thumbnail and `meta.json` (`Library.swift:68-76`). `save` bumps `modified` and, if given, writes the rendered image and refreshes the thumbnail (`:78-88`).
-- `writeMeta` is serialised with a lock and written atomically (`Library.swift:90-93`).
-- `createRecording` throws a `LibraryError` when the source file is missing ("The recording file is missing.") or empty, and uses `RecordingGeometry.placeholderPoster` when `poster` is nil; the meta takes the poster's size and `video = "recording.mp4"` (`Library.swift:106-114`).
-- It builds the capture in a hidden `<root>/.staging-<uuid>` folder: moves the video in, writes `original.png`, `thumb.jpg` and `meta.json`, then renames the folder to `<root>/<uuid>`. On any failure it moves the video back to `source`, deletes the staging folder and rethrows, so no half-made capture is left; `loadAll` skips the staging folder because its name is not a UUID (`Library.swift:115-132`, `:140-144`).
-- `loadAll` reads every UUID-named folder, newest first (`Library.swift:140-144`). `bestURL` returns `rendered.png` when it exists, else `original.png`, and `bestImage` loads it (`:148-153`). `delete` moves the folder to the Trash and returns where it went (`:165-170`).
-- `videoURL` returns the recording file only when `meta.video` is a plain file name (non-empty, no `/`) and the file exists. `shareURL`, the file handed to other apps for drag-out and copied paths, is `videoURL` for recordings, else `bestURL` (`Library.swift:155-163`).
-- `search` requires every query word to appear in name, tags (also as `#tag`), app, summary or OCR text (`Library.swift:172-181`).
+- `create` writes the original, a thumbnail and `meta.json` (`Library.swift:72-80`). `save` bumps `modified` and, if given, writes the rendered image and refreshes the thumbnail (`:82-92`).
+- `writeMeta` is serialised with a lock and written atomically (`Library.swift:94-97`).
+- `createRecording` throws a `LibraryError` when the source file is missing ("The recording file is missing.") or empty, and uses `RecordingGeometry.placeholderPoster` when `poster` is nil; the meta takes the poster's size and `video = "recording.mp4"` (`Library.swift:110-118`).
+- It builds the capture in a hidden `<root>/.staging-<uuid>` folder: moves the video in, writes `original.png`, `thumb.jpg` and `meta.json`, then renames the folder to `<root>/<uuid>`. On any failure it moves the video back to `source`, deletes the staging folder and rethrows, so no half-made capture is left; `loadAll` skips the staging folder because its name is not a UUID (`Library.swift:119-136`, `:144-148`).
+- `loadAll` reads every UUID-named folder, newest first (`Library.swift:144-148`). `bestURL` returns `rendered.png` when it exists, else `original.png`, and `bestImage` loads it (`:152-157`). `delete` moves the folder to the Trash and returns where it went (`:169-174`).
+- `videoURL` returns the recording file only when `meta.video` is a plain file name (non-empty, no `/`) and the file exists. `shareURL`, the file handed to other apps for drag-out and copied paths, is `videoURL` for recordings, else `bestURL` (`Library.swift:159-167`).
+- `handoffFolder` is `<capture>/handoff/`, holding a recording's `frames/`, `transcript.json`, `handoff.json` and `handoff.md`; `handoffMarkdownURL` and `handoffRecordURL` point at `handoff.md` and `handoff.json` inside it. They only build paths and never check that the files exist (`Library.swift:62-65`). `delete` removes the handoff with the rest of the capture folder.
+- `search` requires every query word to appear in name, tags (also as `#tag`), app, summary or OCR text (`Library.swift:176-185`).
 
 > [!warning] Stored-data identifier
 > Changing `defaultRoot` orphans users' captures without a launch-time migration (project AGENTS.md; `library/knowledge/private/architecture/ADR-2-stored-data-identifiers.md`). The folder-per-capture layout is `ADR-1-library-folder-per-capture.md`.
 
 ## Called by
 
-- [[AppDelegate]] owns the single instance (`library`) and calls `create`, `meta`, `writeMeta`, `videoURL` (`Sources/Pinpoint/AppDelegate.swift:15`, `:312`, `:336`, `:394-419`, `:463`).
+- [[AppDelegate]] owns the single instance (`library`) and calls `create`, `meta`, `writeMeta`, `videoURL` (`Sources/Pinpoint/AppDelegate.swift:15`, `:323`, `:347`, `:406-431`, `:475`).
 - [[ScreenRecorder]] `RecordingController.finish` calls `createRecording` (`Sources/Pinpoint/ScreenRecorder.swift:182-183`) and uses `LibraryError` for its own messages (`:196`, `:198`).
+- [[RecordingHandoffBuilder]] calls `meta`, `videoURL`, `folder`, `handoffFolder` and `handoffMarkdownURL` (`Sources/Pinpoint/RecordingHandoffBuilder.swift:34`, `:43`, `:48-49`, `:71`).
 - [[Workspace]] `open(id:)` (including `videoURL`), `saveCurrent()`, `closeIfDeleted()` (`Sources/Pinpoint/MainWindow.swift:32-51`).
-- [[LibraryModel]] `loadAll`, `search`, `thumbURL`, `bestImage`, `shareURL`, `delete`, `meta`, `original`, `writeMeta` (`Sources/Pinpoint/LibraryView.swift:24-110`); [[LibraryView]] drag-out uses `shareURL` (`:205`).
+- [[LibraryModel]] `loadAll`, `search`, `thumbURL`, `bestImage`, `shareURL`, `delete`, `meta`, `original`, `writeMeta`, plus `handoffMarkdownURL`, `handoffFolder`, `handoffRecordURL` and `videoURL` for recording handoffs (`Sources/Pinpoint/LibraryView.swift:24-166`); [[LibraryView]] drag-out uses `shareURL` (`:265`).
 - [[EditorModel]] `save`, `writeMeta`, `renderedURL` (`Sources/Pinpoint/EditorModel.swift:93`, `:251`, `:280`).
 - [[SettingsView]] shows `defaultRoot.path` (`Sources/Pinpoint/SettingsView.swift:127`).
 
@@ -114,13 +121,14 @@ Internal: `func writeThumb(_ image: CGImage, id: UUID) throws` and `static func 
 
 ## Related
 
-[[CaptureMeta]] · [[ImageFiles]] · [[LibraryModel]] · [[Workspace]] · [[EditorModel]] · [[AppDelegate]] · [[ScreenRecorder]] · [[RecordingGeometry]]
+[[CaptureMeta]] · [[ImageFiles]] · [[LibraryModel]] · [[Workspace]] · [[EditorModel]] · [[AppDelegate]] · [[ScreenRecorder]] · [[RecordingGeometry]] · [[RecordingHandoff]] · [[RecordingHandoffBuilder]]
 
 ## Tested by
 
 - `LibraryTests.testCreateSaveLoadSearch` (`Tests/PinpointCoreTests/CoreTests.swift:110`).
 - `RecordingTests` (`Tests/PinpointCoreTests/CoreTests.swift:310-400`): `testCreateRecordingMovesVideoAndWritesPoster` (`:358`), `testCreateRecordingWithoutPosterWritesPlaceholder` (`:374`), `testCreateRecordingRejectsMissingOrEmptySource` (`:383`), `testShareURLPicksVideoForRecordings` (`:392`).
+- `RecordingHandoffTests.testRecordRoundTripsAndPaths` checks the handoff folder and `handoff.md` paths (`Tests/PinpointCoreTests/CoreTests.swift:598-608`).
 
 ## Sources
 
-- `Sources/PinpointCore/Library.swift` (lines 35-182)
+- `Sources/PinpointCore/Library.swift` (lines 35-186)

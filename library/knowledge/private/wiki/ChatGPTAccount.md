@@ -6,17 +6,18 @@ kind: class
 entity_type: service
 target: PinpointCore
 path: "Sources/PinpointCore/ChatGPTPlan.swift"
-lines: "9-17, 106-250, 543-565"
+lines: "9-17, 106-254, 552-574"
 language: swift
 status: developing
 partial_scan: false
-last_commit_hash: "66349de"
+last_commit_hash: "c795d7b"
 created: 2026-11-27
-updated: 2026-11-29
+updated: 2026-11-30
 depends_on:
   - "[[ChatGPTOAuth]]"
   - "[[LoopbackListener]]"
   - "[[Keychain]]"
+  - "[[KeyPresence]]"
   - "[[ModelPicker]]"
   - "[[JSONValue]]"
   - "[[LLMError]]"
@@ -60,6 +61,7 @@ public final class ChatGPTAccount: @unchecked Sendable {
     public static let shared = ChatGPTAccount()
     public var credentials: ChatGPTCredentials?
     public var isSignedIn: Bool
+    public var probablySignedIn: Bool
     public var email: String?
 
     public func signIn(open: @escaping @Sendable (URL) -> Void) async throws -> ChatGPTCredentials
@@ -78,18 +80,19 @@ Grouped internal type: `struct Registration: Codable { var clientId: String; var
 
 ## Behaviour
 
-- Credentials and registration are JSON strings in the [[Keychain]] under `chatgpt.credentials` and `chatgpt.registration`, cached behind an `NSLock` (`ChatGPTPlan.swift:109-142`). `save(_:)` (`@discardableResult`) returns whether the Keychain write succeeded, and `nil` clears the item (`:127-133`); `registration` is read-only and `saveRegistration(_:)` returns the write's result (`:135-142`). A stable `urn:uuid:` host id lives in UserDefaults key `chatgptHostId` (`:144-150`).
-- `signIn` starts a [[LoopbackListener]], opens the authorize URL via the `open` callback, waits up to 180 s, exchanges the code, checks the nonce, and requires the `planScope` scope before saving (`ChatGPTPlan.swift:153-195`). If either the registration or credentials write fails, it clears the credentials and throws an [[LLMError]] ("Signed in, but Pinpoint couldn't save the sign-in to your Keychain…") (`:190-193`).
-- `accessToken` refreshes when within 60 s of expiry; concurrent callers share one refresh task (`ChatGPTPlan.swift:198-209`). If saving the refreshed token fails, `refresh` logs it with `PinpointLog.account` and still returns the token for this session (`:222-223`).
-- `signOut` revokes the refresh token (errors ignored) and clears storage (`ChatGPTPlan.swift:230-235`).
-- `models` lists the plan's models; `cachedModels` caches the list for a day in UserDefaults; `autoModel` picks via [[ModelPicker]] (`ChatGPTPlan.swift:238-248`, `:548-564`).
+- Credentials and registration are JSON strings in the [[Keychain]] under `chatgpt.credentials` and `chatgpt.registration`, cached behind an `NSLock` (`ChatGPTPlan.swift:109-147`). `save(_:)` (`@discardableResult`) returns whether the Keychain write succeeded, and `nil` clears the item (`:132-138`); `registration` is read-only and `saveRegistration(_:)` returns the write's result (`:140-147`). A stable `urn:uuid:` host id lives in UserDefaults key `chatgptHostId` (`:149-155`).
+- `isSignedIn` reads `credentials`, which opens the Keychain on first use (`ChatGPTPlan.swift:117-124`). `probablySignedIn` answers from the in-memory cache, or else from `Keychain.has("chatgpt.credentials")`, which uses the [[KeyPresence]] note and doesn't open the Keychain once the account has been noted (`:125-129`). It is meant for launch-time UI, so a build without an Apple team ID doesn't ask for keychain access at launch after an update. It can be wrong if the note is stale; the real check still happens when a request calls `accessToken`.
+- `signIn` starts a [[LoopbackListener]], opens the authorize URL via the `open` callback, waits up to 180 s, exchanges the code, checks the nonce, and requires the `planScope` scope before saving (`ChatGPTPlan.swift:158-200`). If either the registration or credentials write fails, it clears the credentials and throws an [[LLMError]] ("Signed in, but Pinpoint couldn't save the sign-in to your Keychain…") (`:195-198`).
+- `accessToken` refreshes when within 60 s of expiry; concurrent callers share one refresh task (`ChatGPTPlan.swift:203-214`). If saving the refreshed token fails, `refresh` logs it with `PinpointLog.account` and still returns the token for this session (`:228`).
+- `signOut` revokes the refresh token (errors ignored) and clears storage (`ChatGPTPlan.swift:235-240`).
+- `models` lists the plan's models; `cachedModels` caches the list for a day in UserDefaults; `autoModel` picks via [[ModelPicker]] (`ChatGPTPlan.swift:242-253`, `:557-573`).
 
 ## Called by
 
-- [[ChatGPTPlanClient]] `accessToken()` and `autoModel(...)` (`ChatGPTPlan.swift:460`, `:467`).
+- [[ChatGPTPlanClient]] `accessToken()` and `autoModel(...)` (`ChatGPTPlan.swift:476`, `:465`).
 - [[ProviderSettings]] `makeClient` and `listModels` (`Sources/PinpointCore/LLM.swift:276`, `:296`).
-- [[AppSettings]] `isAIConfigured` and `makeClient(fast:)` (`Sources/Pinpoint/AppSettings.swift:74`, `:86`).
-- [[SettingsView]] sign-in, sign-out and model rows (`Sources/Pinpoint/SettingsView.swift:132-176`).
+- [[AppSettings]] `isAIConfigured` (`probablySignedIn`) and `makeClient(fast:)` (`isSignedIn`) (`Sources/Pinpoint/AppSettings.swift:86`, `:98`).
+- [[SettingsView]] sign-in, sign-out and model rows (`Sources/Pinpoint/SettingsView.swift:156-200`).
 
 ## Windows
 
@@ -97,8 +100,8 @@ Grouped internal type: `struct Registration: Codable { var clientId: String; var
 
 ## Related
 
-[[ChatGPTOAuth]] · [[LoopbackListener]] · [[ChatGPTPlanClient]] · [[ModelPicker]] · [[Keychain]] · [[SettingsView]]
+[[ChatGPTOAuth]] · [[LoopbackListener]] · [[ChatGPTPlanClient]] · [[ModelPicker]] · [[Keychain]] · [[KeyPresence]] · [[SettingsView]]
 
 ## Sources
 
-- `Sources/PinpointCore/ChatGPTPlan.swift` (lines 9-17, 106-250, 543-565)
+- `Sources/PinpointCore/ChatGPTPlan.swift` (lines 9-17, 106-254, 552-574)
