@@ -74,6 +74,7 @@ final class RecordingController {
     private(set) var state = State.idle { didSet { onChange?() } }
     private(set) var startedAt: Date?
     private var recorder: ScreenRecorder?
+    private var outline: RecordingOutline?
     private var fileFinished = false
     private var finishWaiter: CheckedContinuation<Void, Never>?
     private var quitWhenStarted: (() -> Void)?
@@ -126,6 +127,7 @@ final class RecordingController {
         guard state == .starting else { return }
         startedAt = Date()
         state = .recording
+        outline = RecordingOutline(target)
         if let q = quitWhenStarted {
             quitWhenStarted = nil
             await finish(.quit)
@@ -169,6 +171,7 @@ final class RecordingController {
     func finish(_ reason: FinishReason) async {
         guard state == .recording, let rec = recorder else { return }
         state = .finishing
+        hideOutline()
         if case .failed = reason {} else { await rec.stop() }
         await waitForFile(timeout: 5)
         let url = rec.url
@@ -227,11 +230,17 @@ final class RecordingController {
         } else if let dir = recorder?.url.deletingLastPathComponent() {
             try? FileManager.default.removeItem(at: dir)
         }
+        hideOutline()
         recorder = nil
         startedAt = nil
         fileFinished = false
         app = nil
         state = .idle
+    }
+
+    private func hideOutline() {
+        outline?.close()
+        outline = nil
     }
 
     private static func describe(_ e: NSError) -> String {

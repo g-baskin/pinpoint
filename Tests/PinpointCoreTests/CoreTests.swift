@@ -332,6 +332,15 @@ final class RecordingTests: XCTestCase {
                        CGRect(x: 10, y: 20, width: 30, height: 40))
     }
 
+    func testOutlineRectsConvertToAppKitPoints() {
+        // A second screen to the right of a 1440x900 main screen, 2x scale.
+        let frame = CGRect(x: 1440, y: 0, width: 1920, height: 1080)
+        XCTAssertEqual(RecordingGeometry.screenRect(pixelRect: CGRect(x: 200, y: 100, width: 800, height: 600), scale: 2, screenFrame: frame),
+                       CGRect(x: 1540, y: 730, width: 400, height: 300))
+        XCTAssertEqual(RecordingGeometry.appKitRect(cgRect: CGRect(x: 10, y: 20, width: 300, height: 200), mainScreenHeight: 900),
+                       CGRect(x: 10, y: 680, width: 300, height: 200))
+    }
+
     func testEvenPixelSize() {
         XCTAssertTrue(RecordingGeometry.evenPixelSize(width: 801, height: 600.7) == (800, 600))
         XCTAssertTrue(RecordingGeometry.evenPixelSize(width: 1, height: .nan) == (2, 2))
@@ -396,5 +405,109 @@ final class RecordingTests: XCTestCase {
         XCTAssertEqual(store.shareURL(shot.id), store.originalURL(shot.id))
         XCTAssertNil(store.videoURL(shot.id))
         XCTAssertEqual(store.shareURL(rec.id).lastPathComponent, "recording.mp4")
+    }
+}
+
+final class KeyVaultTests: XCTestCase {
+    private final class FakeItems: SecretItems, @unchecked Sendable {
+        var store: [String: Data] = [:]
+        var reads: [String] = []
+        var denied = false
+        func read(_ account: String, service: String) -> SecretRead {
+            reads.append(account)
+            if denied { return .failed }
+            return store[service + "/" + account].map { .found($0) } ?? .missing
+        }
+        var failWrites = false
+        func write(_ data: Data, for account: String, service: String) -> Bool {
+            if failWrites { return false }
+            store[service + "/" + account] = data
+            return true
+        }
+        func delete(_ account: String, service: String) { store[service + "/" + account] = nil }
+    }
+
+    func testAllKeysLiveInOneItemReadOncePerLaunch() {
+        let items = FakeItems()
+        let v = KeyVault(items: items, service: "s")
+        XCTAssertTrue(v.set("one", for: "openai"))
+        XCTAssertTrue(v.set("two", for: "anthropic"))
+        XCTAssertEqual(Array(items.store.keys), ["s/" + KeyVault.account])
+
+        items.reads = []
+        let next = KeyVault(items: items, service: "s")
+        XCTAssertEqual(next.get("openai"), "one")
+        XCTAssertEqual(next.get("anthropic"), "two")
+        XCTAssertEqual(next.get("gemini"), "")
+        XCTAssertEqual(next.get("gemini"), "")
+        XCTAssertEqual(items.reads.filter { $0 == KeyVault.account }.count, 1)
+    }
+
+    func testOldSeparateItemsAreMovedInOnce() {
+        let items = FakeItems()
+        items.store["s/openai"] = Data("legacy".utf8)
+        let v = KeyVault(items: items, service: "s")
+        XCTAssertEqual(v.get("openai"), "legacy")
+        XCTAssertNil(items.store["s/openai"])
+        XCTAssertEqual(KeyVault(items: items, service: "s").get("openai"), "legacy")
+    }
+
+    func testClearingAKeyRemovesItsOldItemSoItCannotReturn() {
+        let items = FakeItems()
+        items.store["s/openai"] = Data("legacy".utf8)
+        let v = KeyVault(items: items, service: "s")
+        XCTAssertTrue(v.set("", for: "openai"))
+        XCTAssertNil(items.store["s/openai"])
+        XCTAssertEqual(KeyVault(items: items, service: "s").get("openai"), "")
+    }
+
+    func testDeniedAccessNeverOverwritesSavedKeys() {
+        let items = FakeItems()
+        XCTAssertTrue(KeyVault(items: items, service: "s").set("one", for: "openai"))
+        items.denied = true
+        let v = KeyVault(items: items, service: "s")
+        XCTAssertEqual(v.get("openai"), "")
+        XCTAssertFalse(v.set("two", for: "anthropic"))
+        items.denied = false
+        XCTAssertEqual(v.get("openai"), "one")
+        XCTAssertEqual(v.get("anthropic"), "")
+    }
+
+    func testFailedWriteKeepsEarlierVaultAndCache() {
+        let items = FakeItems()
+        let v = KeyVault(items: items, service: "s")
+        XCTAssertTrue(v.set("one", for: "openai"))
+        items.failWrites = true
+        XCTAssertFalse(v.set("two", for: "anthropic"))
+        XCTAssertFalse(v.set("", for: "openai"))
+        XCTAssertEqual(v.get("openai"), "one")
+        XCTAssertEqual(v.get("anthropic"), "")
+        items.failWrites = false
+        let next = KeyVault(items: items, service: "s")
+        XCTAssertEqual(next.get("openai"), "one")
+        XCTAssertEqual(next.get("anthropic"), "")
+    }
+
+    func testCorruptVaultIsBackedUpAndSavingWorksAgain() {
+        let items = FakeItems()
+        let junk = Data("not json".utf8)
+        items.store["s/" + KeyVault.account] = junk
+        let v = KeyVault(items: items, service: "s")
+        XCTAssertEqual(v.get("openai"), "")
+        XCTAssertEqual(items.store["s/" + KeyVault.corruptAccount], junk)
+        XCTAssertTrue(v.set("one", for: "openai"))
+        XCTAssertEqual(KeyVault(items: items, service: "s").get("openai"), "one")
+        XCTAssertEqual(items.store["s/" + KeyVault.corruptAccount], junk)
+    }
+
+    func testCorruptVaultIsLeftAloneWhenBackupFails() {
+        let items = FakeItems()
+        let junk = Data("not json".utf8)
+        items.store["s/" + KeyVault.account] = junk
+        items.failWrites = true
+        let v = KeyVault(items: items, service: "s")
+        XCTAssertEqual(v.get("openai"), "")
+        XCTAssertFalse(v.set("one", for: "openai"))
+        XCTAssertEqual(items.store["s/" + KeyVault.account], junk)
     }
 }

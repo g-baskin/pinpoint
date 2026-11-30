@@ -156,24 +156,129 @@ public enum Markdown {
 
 // MARK: - Keychain
 
-public enum Keychain {
-    public static let service = "app.pinpoint.apikeys"
+/// Raw keychain items: one generic password per (service, account).
+public enum SecretRead: Equatable { case found(Data), missing, failed }
 
-    public static func get(_ account: String, service: String = Keychain.service) -> String {
+public protocol SecretItems: Sendable {
+    func read(_ account: String, service: String) -> SecretRead
+    @discardableResult func write(_ data: Data, for account: String, service: String) -> Bool
+    func delete(_ account: String, service: String)
+}
+
+public struct SystemKeychainItems: SecretItems {
+    public init() {}
+
+    public func read(_ account: String, service: String) -> SecretRead {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecAttrAccount as String: account, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
         var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return "" }
-        return String(decoding: d, as: UTF8.self)
+        switch SecItemCopyMatching(q as CFDictionary, &out) {
+        case errSecSuccess: return (out as? Data).map { .found($0) } ?? .failed
+        case errSecItemNotFound: return .missing
+        default: return .failed   // denied, cancelled or locked: not the same as having no keys
+        }
+    }
+
+    /// Updates in place and adds only when there's nothing yet, so a failed write never removes the old item.
+    public func write(_ data: Data, for account: String, service: String) -> Bool {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        guard status == errSecItemNotFound else { return status == errSecSuccess }
+        var add = query
+        add[kSecValueData as String] = data
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    }
+
+    public func delete(_ account: String, service: String) {
+        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+        SecItemDelete(base as CFDictionary)
+    }
+}
+
+/// All saved secrets in one keychain item, read once per launch. Builds without an Apple team ID count as a new app
+/// to the keychain after every update, so one item means one access prompt per update instead of one per key.
+/// Older versions kept one item per key; those are read once, copied in and then removed.
+public final class KeyVault: @unchecked Sendable {
+    public static let account = "pinpoint-vault"
+    public static let corruptAccount = "pinpoint-vault-corrupt"
+
+    private struct Contents: Codable {
+        var keys: [String: String] = [:]
+        var migrated: Set<String> = []   // accounts whose old separate item was already checked
+    }
+
+    private let items: SecretItems
+    private let service: String
+    private let lock = NSLock()
+    private var cache: Contents?
+
+    public init(items: SecretItems = SystemKeychainItems(), service: String) {
+        self.items = items
+        self.service = service
+    }
+
+    public func get(_ account: String) -> String {
+        lock.lock(); defer { lock.unlock() }
+        guard var c = load() else { return "" }
+        if let v = c.keys[account] { return v }
+        guard !c.migrated.contains(account) else { return "" }
+        let old: String
+        switch items.read(account, service: service) {
+        case .found(let d): old = String(decoding: d, as: UTF8.self)
+        case .missing: old = ""
+        case .failed: return ""   // try again next time rather than forgetting the old key
+        }
+        if !old.isEmpty { c.keys[account] = old }
+        c.migrated.insert(account)
+        if save(c), !old.isEmpty { items.delete(account, service: service) }
+        return old
     }
 
     @discardableResult
-    public static func set(_ value: String, for account: String, service: String = Keychain.service) -> Bool {
-        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
-        SecItemDelete(base as CFDictionary)
-        guard !value.isEmpty else { return true }
-        var add = base
-        add[kSecValueData as String] = Data(value.utf8)
-        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    public func set(_ value: String, for account: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        // If the saved keys can't be read, writing now would replace them all.
+        guard var c = load() else { return false }
+        if value.isEmpty { c.keys[account] = nil } else { c.keys[account] = value }
+        let wasChecked = c.migrated.contains(account)
+        c.migrated.insert(account)
+        let ok = save(c)
+        // Remove an old separate item so a cleared key can't come back from it.
+        if ok, !wasChecked { items.delete(account, service: service) }
+        return ok
     }
+
+    private func load() -> Contents? {
+        if let cache { return cache }
+        switch items.read(Self.account, service: service) {
+        case .found(let d):
+            if let c = try? JSONDecoder().decode(Contents.self, from: d) {
+                cache = c
+            } else {
+                // Unreadable vault: keep its bytes aside, then start fresh so keys can be saved again.
+                // If the backup can't be written, stop rather than lose the only copy.
+                guard items.write(d, for: Self.corruptAccount, service: service) else { return nil }
+                cache = Contents()
+            }
+        case .missing: cache = Contents()
+        case .failed: return nil
+        }
+        return cache
+    }
+
+    private func save(_ c: Contents) -> Bool {
+        guard let data = try? JSONEncoder().encode(c), items.write(data, for: Self.account, service: service) else { return false }
+        cache = c
+        return true
+    }
+}
+
+public enum Keychain {
+    public static let service = "app.pinpoint.apikeys"
+    private static let vault = KeyVault(service: service)
+
+    public static func get(_ account: String) -> String { vault.get(account) }
+
+    @discardableResult
+    public static func set(_ value: String, for account: String) -> Bool { vault.set(value, for: account) }
 }

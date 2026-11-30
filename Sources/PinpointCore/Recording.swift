@@ -28,6 +28,17 @@ public enum RecordingGeometry {
         return "Recording \(f.string(from: date)).mp4"
     }
 
+    /// A pixel rect (top-left origin) on a screen as a rect in AppKit's global points (bottom-left origin).
+    public static func screenRect(pixelRect: CGRect, scale: CGFloat, screenFrame: CGRect) -> CGRect {
+        let p = sourceRect(pixelRect: pixelRect, scale: scale)
+        return CGRect(x: screenFrame.minX + p.minX, y: screenFrame.maxY - p.maxY, width: p.width, height: p.height)
+    }
+
+    /// A rect in global CG coordinates (top-left of the main display) as AppKit's global points.
+    public static func appKitRect(cgRect: CGRect, mainScreenHeight: CGFloat) -> CGRect {
+        CGRect(x: cgRect.minX, y: mainScreenHeight - cgRect.maxY, width: cgRect.width, height: cgRect.height)
+    }
+
     /// A dark frame at the recorded size, used when no real frame could be read from the video.
     public static func placeholderPoster(width: Int, height: Int) -> CGImage? {
         let w = min(max(2, width), 8192), h = min(max(2, height), 8192)

@@ -10,8 +10,13 @@ and versions go up by the size of the release: small changes add 1 to the last n
 ### Added
 
 - **Screen recording (macOS 15 or later).** ⌃⇧6 records an area or a window and ⌃⇧7 records the screen under the mouse, as an MP4 with system audio and, if you turn it on, the microphone. While recording, the menu bar icon turns red and shows the time; choose Stop Recording or press the shortcut again to stop. Recordings are saved in the library with a play badge and open in your video player. If a recording stops on its own (for example, the window closes or a display is unplugged), what was recorded is still saved, and quitting Pinpoint saves the recording first. On macOS 14 the record items are shown but disabled.
+- **Recording outline.** A red frame shows what is being recorded: around the chosen area, around the screen, or around the window (it follows the window if you move it). The frame doesn't appear in the recording and goes away when you stop.
 - **Capture delay.** Choose None, 3, 5 or 10 seconds in Settings or the menu bar's Capture Delay menu. A countdown appears before a screenshot is taken, so you can open a menu first, and before a recording starts. Esc, a click on the countdown or any capture shortcut cancels it.
 - **Pointer setting.** Settings can now include the pointer in screenshots (off by default). Recordings have their own pointer setting, on by default.
+
+### Fixed
+
+- **Fewer keychain prompts after updates.** Pinpoint now keeps all your saved keys and sign-in in a single keychain item, so macOS asks for access once after an update instead of once for each key. Keys saved by earlier versions are moved over the first time they're used. A failed save never removes keys that are already saved.
 
 ## [0.2.4] - 2026-11-30
 
