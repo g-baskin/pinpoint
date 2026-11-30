@@ -7,6 +7,10 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
+Recordings can now be handed straight to your coding agent. After each recording, Pinpoint builds a time-ordered handoff on this Mac with a transcript of what you said and the key frames; right-click it in the library and choose Copy for AI agent or Export Handoff Folder…. The microphone is on by default with a Record Microphone item in the menu bar menu, a Stop button with the elapsed time sits next to the recording, and you can resize or move a dragged area before recording starts. Recording also uses much less processing, and Pinpoint no longer asks for keychain access at launch after an update. Download `Pinpoint-0.4.0.zip` from the release page and install it over 0.3.0; your permission, settings, keys and captures carry over. Recording needs macOS 15 or later. The Windows preview is unchanged and stays at 0.2.4.
+
 ### Added
 
 - **Recording handoff for coding agents.** After each recording, Pinpoint builds a handoff in the background, entirely on this Mac: a timestamped transcript of what you said (on-device speech recognition), key frames saved as images, and a handoff.md that puts both in time order. In the library, right-click a recording and choose Copy for AI agent to paste it into your coding agent, or Export Handoff Folder… for a self-contained folder with the frames, transcript and video. Older recordings get their handoff the first time you copy or export it. If there's no transcript (no audio, speech recognition turned off, or on-device recognition not available for your language), the handoff says why and still has the frames.
@@ -148,7 +152,8 @@ The first public release of Pinpoint: a native macOS screenshot and markup app w
 - ChatGPT sign-in no longer shares state unsafely between threads while it waits for the browser callback or refreshes a token.
 - Reading microphone names for built-in dictation no longer passes an unsafe pointer to CoreAudio.
 
-[Unreleased]: https://github.com/g-baskin/pinpoint/compare/v0.3.0...dev
+[Unreleased]: https://github.com/g-baskin/pinpoint/compare/v0.4.0...dev
+[0.4.0]: https://github.com/g-baskin/pinpoint/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/g-baskin/pinpoint/compare/v0.2.4...v0.3.0
 [0.2.4]: https://github.com/g-baskin/pinpoint/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/g-baskin/pinpoint/compare/v0.2.2...v0.2.3
