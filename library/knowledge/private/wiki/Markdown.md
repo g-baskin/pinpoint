@@ -47,6 +47,7 @@ Internal: `static func inline(_ s: String) -> String` applies regex rules for im
 
 - `escape` replaces `&`, `<`, `>` and `"` (`Assistants.swift:108-111`).
 - Image and link URLs must be relative, `http(s)://` or `mailto:`; anything else (such as `javascript:`) stays as plain text, because guide text comes from the model.
+- `inline` first strips control characters (U+0000 to U+001F and U+007F), because browsers ignore them in URLs and `\u{01}javascript:` would otherwise pass as a relative link.
 - `toHTML` walks lines: `#` headings, `-`/`*` bullet lists, `1.`/`1)` ordered lists, everything else joined into paragraphs; blank lines close paragraphs and lists (`Assistants.swift:125-150`).
 
 ## Called by

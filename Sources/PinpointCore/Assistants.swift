@@ -111,7 +111,8 @@ public enum Markdown {
     }
 
     static func inline(_ s: String) -> String {
-        var t = escape(s)
+        // Browsers ignore control characters in URLs, which would let "\u{01}javascript:" slip past the scheme check.
+        var t = escape(s.replacingOccurrences(of: #"[\x{00}-\x{1F}\x{7F}]"#, with: "", options: .regularExpression))
         // Guide text comes from the model, so links may only be relative, http(s) or mailto (no javascript: etc.).
         let url = #"((?:https?://|mailto:|(?![\w+.-]+:))[^)\s]+)"#
         let rules: [(String, String)] = [

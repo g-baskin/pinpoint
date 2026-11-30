@@ -139,6 +139,13 @@ final class MarkdownSafetyTests: XCTestCase {
         }
     }
 
+    func testBlocksControlCharacterSchemeBypass() {
+        for bad in ["\u{01}javascript:alert(1)", "java\u{0B}script:alert(1)", "\u{7F}javascript:alert(1)"] {
+            let html = Markdown.toHTML("[click](\(bad))")
+            XCTAssertFalse(html.contains("<a "), "control-character link became a link: \(html.debugDescription)")
+        }
+    }
+
     func testKeepsSafeLinks() {
         XCTAssertTrue(Markdown.toHTML("[docs](https://example.com/a)").contains(#"<a href="https://example.com/a">docs</a>"#))
         XCTAssertTrue(Markdown.toHTML("[mail](mailto:a@b.co)").contains(#"<a href="mailto:a@b.co">"#))

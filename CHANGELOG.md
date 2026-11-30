@@ -11,6 +11,10 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 - **Windows version (not released yet).** The `windows/` folder holds Pinpoint for Windows (C# / .NET 8), with the same features as the macOS app. It captures an area, window, panel, full screen, all screens or a scrolling area (Ctrl+Shift+1 to 5). Captures open in the editor, with every markup tool, typed or spoken notes, the AI assistant and handoff. The library has search, auto-naming and guides, and Settings covers every AI provider, including Sign in with ChatGPT. It hasn't been tested on Windows yet, and there's no download.
 
+### Fixed
+
+- **Guide links are safer.** A guide link written by the AI could hide a script link behind invisible control characters and run it when the exported guide was opened in a browser. Those characters are now removed, so only web, email and relative links work.
+
 ## [0.2.3] - 2026-11-27
 
 Small update that makes problems easier to report: the README explains how to send a bug report with Pinpoint's log and a crash report, and Pinpoint's log messages are tagged so they're easy to find. Download `Pinpoint-0.2.3.zip` from the release page and install it over 0.2.2; your permission, settings, keys and captures carry over.
