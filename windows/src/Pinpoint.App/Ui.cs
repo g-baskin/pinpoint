@@ -16,7 +16,7 @@ internal static class Ui
     public static readonly Brush ErrorBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xC4, 0x2B, 0x1C)));
     public static readonly FontFamily SymbolFont = new("Segoe UI Symbol, Segoe UI Emoji, Segoe UI");
 
-    private static T Frozen<T>(T f) where T : Freezable { f.Freeze(); return f; }
+    public static T Frozen<T>(T f) where T : Freezable { f.Freeze(); return f; }
 
     public static Button Button(string text, Action click, string? tip = null, bool enabled = true)
     {

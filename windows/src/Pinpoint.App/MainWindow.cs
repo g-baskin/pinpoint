@@ -482,7 +482,8 @@ internal sealed class MainWindow : Window
                 Background = lib.Thumb(meta.Id) is { } img ? new ImageBrush(img) { Stretch = Stretch.UniformToFill } : Brushes.Gainsboro,
                 ToolTip = meta.Name, Focusable = true,
             };
-            Ui.AutomationName(thumb, meta.Name);
+            if (meta.IsRecording) thumb.Child = RecordingBadge(small: true);
+            Ui.AutomationName(thumb, meta.IsRecording ? $"Recording: {meta.Name}" : meta.Name);
             var id = meta.Id;
             thumb.MouseLeftButtonUp += (_, _) => { Keyboard.ClearFocus(); _ws.Open(id); };
             thumb.KeyDown += (_, e) => { if (e.Key == Key.Enter) _ws.Open(id); };
@@ -498,10 +499,22 @@ internal sealed class MainWindow : Window
         var lib = _ws.Library;
         var menu = new ContextMenu();
         void Item(string label, Action a) { var mi = new MenuItem { Header = label }; mi.Click += (_, _) => a(); menu.Items.Add(mi); }
-        if (includeOpen) Item("Open in Editor", () => _ws.Open(id));
-        Item("Copy Image", () => lib.Copy(id));
+        bool recording = lib.Store.Meta(id)?.IsRecording == true;
+        if (recording)
+        {
+            Item("Play Recording", () => _ws.Open(id));
+            Item("Copy for AI agent", () => lib.CopyForAgent(id));
+            Item("Export Handoff Folder…", () => lib.ExportHandoff(id, this));
+            menu.Items.Add(new Separator());
+            Item("Copy Preview Image", () => lib.Copy(id));
+        }
+        else
+        {
+            if (includeOpen) Item("Open in Editor", () => _ws.Open(id));
+            Item("Copy Image", () => lib.Copy(id));
+        }
         Item("Copy File Path", () => lib.CopyPath(id));
-        Item("Show in File Explorer", () => AppController.RevealInExplorer(lib.Store.BestPath(id)));
+        Item("Show in File Explorer", () => AppController.RevealInExplorer(lib.Store.SharePath(id)));
         menu.Items.Add(new Separator());
         Item("Move to Recycle Bin", () =>
         {
@@ -513,6 +526,15 @@ internal sealed class MainWindow : Window
     }
 
     // MARK: Library
+
+    /// <summary>"▶ Recording" in the corner of a recording's thumbnail.</summary>
+    private static Border RecordingBadge(bool small) => new()
+    {
+        Background = new SolidColorBrush(Color.FromArgb(0xD0, 0x10, 0x10, 0x10)), CornerRadius = new CornerRadius(4),
+        Padding = new Thickness(small ? 3 : 6, 1, small ? 3 : 6, 1), Margin = new Thickness(small ? 3 : 5),
+        HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false,
+        Child = new TextBlock { Text = small ? "▶" : "▶ Recording", Foreground = Brushes.White, FontSize = small ? 9 : 10, FontWeight = FontWeights.SemiBold },
+    };
 
     private static void Detach(FrameworkElement e)
     {
@@ -568,6 +590,7 @@ internal sealed class MainWindow : Window
         int order = lib.Selection.IndexOf(m.Id);
         var image = new Grid { Height = 120, Background = new SolidColorBrush(Color.FromArgb(16, 0, 0, 0)) };
         if (lib.Thumb(m.Id) is { } img) image.Children.Add(new Image { Source = img, Stretch = Stretch.Uniform });
+        if (m.IsRecording) image.Children.Add(RecordingBadge(small: false));
         if (order >= 0)
         {
             image.Children.Add(new Border
@@ -588,7 +611,7 @@ internal sealed class MainWindow : Window
             BorderBrush = order >= 0 ? Ui.AccentBrush : Brushes.Transparent, BorderThickness = new Thickness(2), Background = Brushes.White,
             Cursor = Cursors.Hand, Focusable = true, ToolTip = m.Name,
         };
-        Ui.AutomationName(card, m.Name);
+        Ui.AutomationName(card, m.IsRecording ? $"Recording: {m.Name}" : m.Name);
         var id = m.Id;
         card.MouseLeftButtonUp += (_, e) =>
         {
@@ -604,7 +627,7 @@ internal sealed class MainWindow : Window
         card.MouseMove += (_, e) =>
         {
             if (e.LeftButton != MouseButtonState.Pressed) return;
-            var path = lib.Store.BestPath(id);
+            var path = lib.Store.SharePath(id);
             DragDrop.DoDragDrop(card, new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Copy);
         };
         card.ContextMenu = CaptureMenu(id, includeOpen: true);

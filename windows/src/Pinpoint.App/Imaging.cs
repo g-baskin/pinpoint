@@ -53,6 +53,16 @@ internal static class Bitmaps
         Clipboard.SetDataObject(data, true);   // retries internally while another app holds the clipboard
     }
 
+    /// <summary>JPEG bytes (opaque), for recording key frames.</summary>
+    public static byte[] EncodeJpeg(PixelImage img, int quality = 80)
+    {
+        var encoder = new JpegBitmapEncoder { QualityLevel = Math.Clamp(quality, 1, 100) };
+        encoder.Frames.Add(BitmapFrame.Create(ToBitmapSource(img)));
+        using var ms = new MemoryStream();
+        encoder.Save(ms);
+        return ms.ToArray();
+    }
+
     public static void CopyText(string text)
     {
         for (int attempt = 0; ; attempt++)

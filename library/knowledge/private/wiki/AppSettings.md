@@ -108,7 +108,11 @@ Each `@Published` property saves itself to UserDefaults in `didSet` under a key 
 
 ## Windows
 
-`AppSettings` in `windows/src/Pinpoint.App/AppSettings.cs:9-106`. Preferences live in `settings.json` through [[KeyValueStore]] and keys in [[DpapiSecretStore]]. There is no microphone setting; `DictationSource` is `auto` or `builtin` (`AppSettings.cs:60`).
+`AppSettings` in `windows/src/Pinpoint.App/AppSettings.cs:9-118`. Preferences live in `settings.json` through [[KeyValueStore]] and keys in [[DpapiSecretStore]]. There is no dictation microphone setting; `DictationSource` is `auto` or `builtin` (`AppSettings.cs:60`).
+
+- Capture and recording settings match macOS: `CaptureDelay` (key `captureDelay`, passed through `CaptureDelay.Normalized` on read and write), `ShowPointerInScreenshots` (off), `ShowPointerInRecordings` (on), `RecordSystemAudio` (on) and `RecordMicrophone` (on) (`AppSettings.cs:61-70`). The screenshot setting is named `showPointerInScreenshots` here, not `showPointerInCaptures`.
+- Windows only: `DeclinedTranscriptModel` remembers a "no" to downloading the transcript model, so [[WhisperModel]] doesn't ask after every recording (`AppSettings.cs:71-72`).
+- Users: [[RecordingController]] (pointer and audio options), [[AppController]] (tray Record Microphone and Capture Delay items), `ScreenCapture.Screenshot` (pointer), the Settings window's Capturing and Recording groups (see [[SettingsView]]) and [[WhisperModel]].
 
 ## Related
 

@@ -58,6 +58,18 @@ internal sealed class AppSettings : INotifyPropertyChanged
     public bool ListenOnPrompt { get => Bool("listenOnPrompt", true); set => Set("listenOnPrompt", value); }
     /// <summary>"auto" = use a running dictation app if there is one, else built-in; "builtin" = always Windows speech recognition.</summary>
     public string DictationSource { get => _d.GetString("dictationSource") ?? "auto"; set => Set("dictationSource", value); }
+    /// <summary>Seconds to count down before a screenshot or recording (0, 3, 5 or 10).</summary>
+    public int CaptureDelay
+    {
+        get => Pinpoint.Core.CaptureDelay.Normalized((int)(_d.GetDouble("captureDelay") ?? 0));
+        set => Set("captureDelay", JsonValue.Of(Pinpoint.Core.CaptureDelay.Normalized(value)));
+    }
+    public bool ShowPointerInScreenshots { get => Bool("showPointerInScreenshots", false); set => Set("showPointerInScreenshots", value); }
+    public bool ShowPointerInRecordings { get => Bool("showPointerInRecordings", true); set => Set("showPointerInRecordings", value); }
+    public bool RecordSystemAudio { get => Bool("recordSystemAudio", true); set => Set("recordSystemAudio", value); }
+    public bool RecordMicrophone { get => Bool("recordMicrophone", true); set => Set("recordMicrophone", value); }
+    /// <summary>The user said no to downloading the transcript model; don't ask after every recording.</summary>
+    public bool DeclinedTranscriptModel { get => Bool("declinedTranscriptModel", false); set => Set("declinedTranscriptModel", value); }
     /// <summary>Comma- or line-separated words that auto-redact always covers.</summary>
     public string CustomRedactTerms { get => _d.GetString("customRedactTerms") ?? ""; set => Set("customRedactTerms", value); }
 

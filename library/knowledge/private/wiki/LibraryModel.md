@@ -94,7 +94,13 @@ final class LibraryModel: ObservableObject {
 
 ## Windows
 
-`LibraryModel` in `windows/src/Pinpoint.App/LibraryModel.cs:9-166`.
+`LibraryModel` in `windows/src/Pinpoint.App/LibraryModel.cs:9-227`.
+
+- `CopyPath` copies `LibraryStore.SharePath`, so the video for a recording (`LibraryModel.cs:91-95`).
+- `CopyForAgent` copies the text of `handoff.md` with the same status lines as macOS ("Preparing handoff…", "Copied the handoff. Paste it into your coding agent.", "Couldn't prepare the handoff: <reason>"), building it through [[RecordingHandoffBuilder]] `MarkdownPath` when needed (`LibraryModel.cs:98-113`).
+- `ExportHandoff(id, owner)` asks for a parent folder with a folder picker ("Choose where to save the handoff folder") and names the export "<name> handoff", with characters not allowed in file names replaced by `-` and the name cut to 60 characters. If that folder already exists it asks before moving the old one to the Recycle Bin. `RecordingHandoffBuilder.Export` writes the folder, then File Explorer shows `handoff.md` (`LibraryModel.cs:115-144`).
+- `Workspace.Open` plays a recording in the default video player through `AppController.OpenInDefaultApp`, or sets "Couldn't play that recording: its video is missing." (`LibraryModel.cs:261-268`).
+- The library context menu for a recording offers Play Recording, Copy for AI agent, Export Handoff Folder… and Copy Preview Image, and Show in File Explorer reveals `SharePath` (`windows/src/Pinpoint.App/MainWindow.cs:502-517`).
 
 ## Related
 

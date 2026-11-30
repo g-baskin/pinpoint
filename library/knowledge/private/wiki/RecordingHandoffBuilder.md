@@ -75,7 +75,15 @@ Private: `running: [UUID: Task<URL, Error>]` (`RecordingHandoffBuilder.swift:12`
 
 ## Windows
 
-No Windows counterpart; the Windows preview has no screen recording.
+`RecordingHandoffBuilder` in `windows/src/Pinpoint.App/RecordingHandoffBuilder.cs:13-190`. Same staging folder, files and frame picking, with these differences:
+
+- `Shared`, `IsBuilding`, `Build` (returns `Task<string>`, the `handoff.md` path) and `MarkdownPath` mirror the macOS API. When a build ends, `Track` logs a failure and calls `AppController.RaiseLibraryChanged` (`RecordingHandoffBuilder.cs:15-44`).
+- Transcript: [[VideoFile]] `ReadSpeechAudio` gives 16 kHz mono audio, or null when there is no audio track (note `TranscriptNotes.NoAudio`). Near-silent audio (peak at most 0.0005) gets no transcript and no note, because the speech model would invent words. Otherwise `AudioMath.Normalize` (see [[AudioMixer]]) raises quiet audio. A read error gives `AudioUnreadable` (`RecordingHandoffBuilder.cs:74-92`).
+- The speech model comes from [[WhisperModel]] `EnsureAsync(null, userAsked: false)`, which may ask once before downloading. Installed runs `Transcribe`; a failed download gives `ModelDownloadFailed`; a "no" gives `ModelDeclined` (`RecordingHandoffBuilder.cs:54-69`).
+- `Transcribe` first checks the model file's SHA-256 once per run with [[WhisperModel]] `VerifyOnce` and fails with "The transcript model file doesn't match its checksum; remove and download it again in Settings." when it differs, which gives the `TranscribeFailed` note. It then runs the model on half the processor cores with automatic language, and skips empty text, segments with a no-speech probability above 0.6, and bracketed markers such as `[BLANK_AUDIO]` (`RecordingHandoffBuilder.cs:60-65`, `:94-113`). Each kept segment becomes one `TranscriptWord`.
+- Frames: `VideoFile.Sample` reads all sample times in one pass at 64 px; a final sample near the end is added when the last one is more than 0.3 s before it. Each picked time is read with `FrameAt`, downscaled to 1568 px and saved with `Bitmaps.EncodeJpeg` (`RecordingHandoffBuilder.cs:126-143`).
+- Windows only: `Export(id, store, dest)` builds the handoff if needed, then copies `frames/`, `transcript.json` and the video into `dest` and writes `handoff.md` with relative paths (`RecordingHandoffBuilder.cs:164-189`). On macOS this lives in [[LibraryModel]] `exportHandoff`.
+- Callers: [[AppController]] `RecordingImported` starts a build for each new recording (`windows/src/Pinpoint.App/AppController.cs:336`); [[LibraryModel]] (Windows) `CopyForAgent` and `ExportHandoff` (`windows/src/Pinpoint.App/LibraryModel.cs:99-144`).
 
 ## Related
 

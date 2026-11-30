@@ -117,7 +117,13 @@ Internal: `func writeThumb(_ image: CGImage, id: UUID) throws` and `static func 
 
 ## Windows
 
-`LibraryStore` in `windows/src/Pinpoint.Core/Library.cs:37-137`. Default root is `%USERPROFILE%\Pictures\Pinpoint` (`Library.cs:45-54`). `Delete` sends the folder to the Recycle Bin through [[RecycleBin]] (`Library.cs:60`, `:123`). Writes are atomic (`AtomicFile`).
+`LibraryStore` in `windows/src/Pinpoint.Core/Library.cs:44-197`. Default root is `%USERPROFILE%\Pictures\Pinpoint` (`Library.cs:52-61`). `Delete` sends the folder to the Recycle Bin through [[RecycleBin]]. Writes are atomic (`AtomicFile`). The thumbnail is `thumb.png` rather than `thumb.jpg`.
+
+- Recordings: `RecordingFile` is `recording.mp4`; `HandoffFolder`, `HandoffMarkdownPath` and `HandoffRecordPath` build the same `handoff/` paths as macOS (`Library.cs:76-80`).
+- `CreateRecording(movingVideoAt, poster, width, height, name, sourceApp)` throws `LibraryException` ("The recording file is missing." or "… is empty."), falls back to `RecordingGeometry.PlaceholderPoster`, and builds the capture in a hidden `.staging-<guid>` folder before renaming it into place. On failure it moves the video back and deletes the staging folder (`Library.cs:112-146`). `LibraryException` is the `LibraryError` counterpart (`:41`).
+- `VideoPath` returns the video only when `meta.Video` is exactly `recording.mp4` (the only name Pinpoint writes, since `meta.json` may come from a synced folder) and the file exists; `SharePath` is `VideoPath`, else `BestPath` (`Library.cs:171-181`).
+- Callers: [[RecordingController]] (`CreateRecording`), [[RecordingHandoffBuilder]] (Windows; `VideoPath` and the handoff paths), [[LibraryModel]] (Windows; `SharePath`, `HandoffMarkdownPath`), [[AppController]] (`VideoPath`).
+- Tested by `RecordingLibraryTests` in `windows/tests/Pinpoint.Core.Tests/RecordingTests.cs:213-319`: `CreateRecordingMovesVideoAndWritesPoster` (`:247`), `CreateRecordingWithoutPosterWritesPlaceholder` (`:266`), `CreateRecordingRejectsMissingOrEmptySource` (`:277`), `SharePathPicksVideoForRecordingsAndHandoffPaths` (`:289`) and `VideoPathRejectsNamesOutsideTheFolder` (`:306`).
 
 ## Related
 

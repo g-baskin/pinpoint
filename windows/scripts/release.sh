@@ -23,6 +23,11 @@ for rid in win-x64 win-arm64; do
   out="$work/$rid/Pinpoint"
   dotnet publish windows/src/Pinpoint.App -c Release -r "$rid" --self-contained true \
     -p:Version="$version" -p:DebugType=none -p:GenerateDocumentationFile=false -o "$out" --nologo -v quiet
+  # The speech runtime ships native builds for every Windows architecture; keep only this zip's.
+  find "$out/runtimes" -mindepth 1 -maxdepth 1 -type d ! -name "$rid" -exec rm -rf {} +
+  for f in "runtimes/$rid/whisper.dll" "runtimes/$rid/ggml-whisper.dll" Whisper.net.dll Vortice.MediaFoundation.dll Vortice.Direct3D11.dll NAudio.Wasapi.dll; do
+    [ -f "$out/$f" ] || { echo "Missing $f in the $rid build" >&2; exit 1; }
+  done
   cat > "$out/READ ME FIRST.txt" <<TXT
 Pinpoint $version for Windows ($rid)
 

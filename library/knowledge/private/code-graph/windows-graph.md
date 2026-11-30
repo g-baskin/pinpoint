@@ -1,14 +1,16 @@
 # Windows Graph: Projects, Files and Main Flows
 
-> Category: Code Graph | Version: 1.0 | Date: November 2026 | Status: Active
+> Category: Code Graph | Version: 1.1 | Date: November 2026 | Status: Active
 
-For contributors working on the Windows app in `windows/`: which C# project and file leans on which, where the Windows-only pieces plug into the shared core, and how a capture travels from shortcut to editor.
+For contributors working on the Windows app in `windows/`: which C# project and file leans on which, where the Windows-only pieces plug into the shared core, and how a capture or a screen recording travels from shortcut to library.
 
 **Related:**
 - [`module-graph.md`](module-graph.md)
 - [`flows.md`](flows.md)
 - [`type-graph.md`](type-graph.md)
 - [`README.md`](README.md)
+- [`../capture/capture-pipeline.md`](../capture/capture-pipeline.md)
+- [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md)
 - [`../system/system-overview.md`](../system/system-overview.md)
 - [`../../../../windows/README.md`](../../../../windows/README.md)
 
@@ -32,6 +34,8 @@ flowchart TD
 ```
 
 Source: `windows/src/Pinpoint.App/Pinpoint.App.csproj` (the `ProjectReference` to the core) and `windows/src/Pinpoint.Core/Pinpoint.Core.csproj` (plain `net8.0`, no Windows target, `InternalsVisibleTo` the tests). The core-to-app rule holds: the derivation below found 0 edges from a core file to an app file.
+
+Screen recording brought the app its only NuGet packages: `NAudio.Wasapi` for system audio and the microphone, `Vortice.Direct3D11` and `Vortice.MediaFoundation` for the GPU and the encoder, and `Whisper.net` with `Whisper.net.Runtime` for transcripts (`Pinpoint.App.csproj:26-30`). The core still has none, so its recording code (`Recording.cs`, `RecordingHandoff.cs`, `AudioMix.cs`, `TranscriptModel.cs`) is plain C# the tests can run anywhere.
 
 ## Where Windows plugs into the core
 
@@ -66,16 +70,18 @@ flowchart LR
 
 | Interface | Declared | Windows implementation | Set where |
 |---|---|---|---|
-| `IImageCodec` | `windows/src/Pinpoint.Core/Images.cs:150` | `WicCodec` (Windows Imaging Component), `windows/src/Pinpoint.App/Imaging.cs:67` | `Program.cs:24` |
-| `ITextMeasurer` | `windows/src/Pinpoint.Core/Annotation.cs:58` | `WpfTextMeasurer`, `Imaging.cs:95` | `Program.cs:25` |
-| `IVisionEngine` | `windows/src/Pinpoint.Core/Analyzer.cs:17` | `WindowsVision` (Windows OCR and face detection), `Imaging.cs:109` | `AppController.Vision`, `AppController.cs:20` |
+| `IImageCodec` | `windows/src/Pinpoint.Core/Images.cs:150` | `WicCodec` (Windows Imaging Component), `windows/src/Pinpoint.App/Imaging.cs:77` | `Program.cs:24` |
+| `ITextMeasurer` | `windows/src/Pinpoint.Core/Annotation.cs:58` | `WpfTextMeasurer`, `Imaging.cs:105` | `Program.cs:25` |
+| `IVisionEngine` | `windows/src/Pinpoint.Core/Analyzer.cs:17` | `WindowsVision` (Windows OCR and face detection), `Imaging.cs:119` | `AppController.Vision`, `AppController.cs:20` |
 | `ISecretStore` | `windows/src/Pinpoint.Core/Storage.cs:66` | `DpapiSecretStore`, in the core itself, `Storage.cs:100` | `SecretStore.Default`, `Storage.cs:77-78` (memory store off Windows) |
 
-Unlike macOS, the annotation renderer is in the app (`AnnotationRenderer`, `windows/src/Pinpoint.App/Rendering.cs:14`), because it draws with WPF.
+Unlike macOS, the annotation renderer is in the app (`AnnotationRenderer`, `windows/src/Pinpoint.App/Rendering.cs:14`), because it draws with WPF. Recording adds no interface: the capture, encoding and Whisper code lives in the app and calls the core's pure helpers (`RecordingGeometry`, `AudioMixer`, `RecordingHandoff`, `ModelDownload`) directly.
 
 ## Inside Pinpoint.App
 
-Sixteen files and 41 edges, leaving out edges to the helpers `Native.cs` (Win32 declarations) and `Ui.cs` (control factories), which most files use, and the shared `Observable` base class in `EditorModel.cs`. `AppController.cs` is the hub, like `AppDelegate.swift`; `EditorModel.cs`, `LibraryModel.cs`, `MainWindow.cs` and `SettingsWindow.cs` reach back to it through `AppController.Shared`.
+Twenty-three files and 64 edges, leaving out edges to the helpers `Native.cs` (Win32 declarations) and `Ui.cs` (control factories), which most files use, and the shared `Observable` base class in `EditorModel.cs`. `AppController.cs` is the hub, like `AppDelegate.swift`; `EditorModel.cs`, `LibraryModel.cs`, `MainWindow.cs`, `SettingsWindow.cs`, `RecordingHandoffBuilder.cs` and `WhisperModel.cs` reach back to it through `AppController.Shared` or its static members.
+
+The recording files form a second cluster beside the screenshot one. `RecordingController.cs` owns a recording and leans on `ScreenRecorder.cs` (the capture, the GPU and `Mp4Writer`), `RecordingOutline.cs`, `Countdown.cs` and `VideoFile.cs`; `RecordingHandoffBuilder.cs` builds the handoff with `VideoFile.cs` and `WhisperModel.cs`. `ScreenRecorder.cs` is also used for stills: `ScreenCapture.cs` calls its `PointerShot` when screenshots should show the pointer, and `AppController.cs` and `RecordingOutline.cs` pass its `RecordTarget` around.
 
 ```mermaid
 flowchart TD
@@ -83,33 +89,45 @@ flowchart TD
     winAppController["AppController.cs"]
     winAppSettings["AppSettings.cs"]
     winCanvasView["CanvasView.cs"]
+    winCountdown["Countdown.cs"]
     winEditorModel["EditorModel.cs"]
     winHotKeys["HotKeys.cs"]
     winImaging["Imaging.cs"]
     winLibraryModel["LibraryModel.cs"]
     winMainWindow["MainWindow.cs"]
     winProgram["Program.cs"]
+    winRecordingController["RecordingController.cs"]
+    winRecordingHandoffBuilder["RecordingHandoffBuilder.cs"]
+    winRecordingOutline["RecordingOutline.cs"]
     winRendering["Rendering.cs"]
     winScreenCapture["ScreenCapture.cs"]
+    winScreenRecorder["ScreenRecorder.cs"]
     winScrollCaptureSession["ScrollCaptureSession.cs"]
     winSelectionOverlay["SelectionOverlay.cs"]
     winSettingsWindow["SettingsWindow.cs"]
     winSpeechDictation["SpeechDictation.cs"]
     winUi["Ui.cs"]
+    winVideoFile["VideoFile.cs"]
+    winWhisperModel["WhisperModel.cs"]
     end
     winAppController --> winAppSettings
+    winAppController --> winCountdown
     winAppController --> winEditorModel
     winAppController --> winHotKeys
     winAppController --> winImaging
     winAppController --> winLibraryModel
     winAppController --> winMainWindow
+    winAppController --> winRecordingController
+    winAppController --> winRecordingHandoffBuilder
     winAppController --> winScreenCapture
+    winAppController --> winScreenRecorder
     winAppController --> winScrollCaptureSession
     winAppController --> winSelectionOverlay
     winAppController --> winSettingsWindow
     winCanvasView --> winAppSettings
     winCanvasView --> winEditorModel
     winCanvasView --> winRendering
+    winCountdown --> winScreenCapture
     winEditorModel --> winAppController
     winEditorModel --> winAppSettings
     winEditorModel --> winImaging
@@ -118,6 +136,7 @@ flowchart TD
     winLibraryModel --> winAppSettings
     winLibraryModel --> winEditorModel
     winLibraryModel --> winImaging
+    winLibraryModel --> winRecordingHandoffBuilder
     winMainWindow --> winAppController
     winMainWindow --> winAppSettings
     winMainWindow --> winCanvasView
@@ -126,7 +145,21 @@ flowchart TD
     winMainWindow --> winRendering
     winProgram --> winAppController
     winProgram --> winImaging
+    winRecordingController --> winAppSettings
+    winRecordingController --> winCountdown
+    winRecordingController --> winRecordingOutline
+    winRecordingController --> winScreenRecorder
+    winRecordingController --> winVideoFile
+    winRecordingHandoffBuilder --> winAppController
+    winRecordingHandoffBuilder --> winImaging
+    winRecordingHandoffBuilder --> winVideoFile
+    winRecordingHandoffBuilder --> winWhisperModel
+    winRecordingOutline --> winScreenRecorder
     winRendering --> winImaging
+    winScreenCapture --> winAppSettings
+    winScreenCapture --> winScreenRecorder
+    winScreenRecorder --> winScreenCapture
+    winScreenRecorder --> winVideoFile
     winScrollCaptureSession --> winScreenCapture
     winSelectionOverlay --> winImaging
     winSelectionOverlay --> winScreenCapture
@@ -134,15 +167,18 @@ flowchart TD
     winSettingsWindow --> winAppSettings
     winSettingsWindow --> winScreenCapture
     winSettingsWindow --> winSpeechDictation
+    winSettingsWindow --> winWhisperModel
     winSpeechDictation --> winAppSettings
     winUi --> winEditorModel
     winUi --> winRendering
     winUi --> winSpeechDictation
+    winWhisperModel --> winAppController
+    winWhisperModel --> winAppSettings
 ```
 
 ## Pinpoint.App to Pinpoint.Core
 
-Forty-four edges from the app into the core, leaving out `Log.cs` (`PinpointLog`, used by most files) and `Json.cs` (JSON helpers). The geometry types (`PointD`, `SizeD`, `RectD`, `windows/src/Pinpoint.Core/Geometry.cs`) are `record struct`s used almost everywhere and are not drawn. `EditorModel.cs` is again the widest consumer, and `Imaging.cs` is where the Windows adapters meet the core's interfaces.
+Sixty-five edges from the app into the core, leaving out `Log.cs` (`PinpointLog`, used by most files) and `Json.cs` (JSON helpers). The geometry types (`PointD`, `SizeD`, `RectD`, `windows/src/Pinpoint.Core/Geometry.cs`) are `record struct`s used almost everywhere and are not drawn. `EditorModel.cs` is again the widest consumer, and `Imaging.cs` is where the Windows adapters meet the core's interfaces. On the recording side, `RecordingHandoffBuilder.cs` is the widest consumer: it reads `RecordingHandoff.cs` for the handoff rules, `AudioMix.cs` to normalise speech audio and `Library.cs` to find the capture.
 
 ```mermaid
 flowchart LR
@@ -155,18 +191,25 @@ flowchart LR
     winLibraryModel["LibraryModel.cs"]
     winMainWindow["MainWindow.cs"]
     winProgram["Program.cs"]
+    winRecordingController["RecordingController.cs"]
+    winRecordingHandoffBuilder["RecordingHandoffBuilder.cs"]
+    winRecordingOutline["RecordingOutline.cs"]
     winRendering["Rendering.cs"]
     winScreenCapture["ScreenCapture.cs"]
+    winScreenRecorder["ScreenRecorder.cs"]
     winScrollCaptureSession["ScrollCaptureSession.cs"]
     winSelectionOverlay["SelectionOverlay.cs"]
     winSettingsWindow["SettingsWindow.cs"]
     winUi["Ui.cs"]
+    winVideoFile["VideoFile.cs"]
+    winWhisperModel["WhisperModel.cs"]
     end
     subgraph winCoreGroup["Pinpoint.Core"]
     wcoreAgent["Agent.cs"]
     wcoreAnalyzer["Analyzer.cs"]
     wcoreAnnotation["Annotation.cs"]
     wcoreAssistants["Assistants.cs"]
+    wcoreAudioMix["AudioMix.cs"]
     wcoreChatGPTPlan["ChatGPTPlan.cs"]
     wcoreCodexClient["CodexClient.cs"]
     wcoreGeometry["Geometry.cs"]
@@ -175,8 +218,11 @@ flowchart LR
     wcoreLLM["LLM.cs"]
     wcoreLibrary["Library.cs"]
     wcoreNoteAnswer["NoteAnswer.cs"]
+    wcoreRecording["Recording.cs"]
+    wcoreRecordingHandoff["RecordingHandoff.cs"]
     wcoreScrollStitcher["ScrollStitcher.cs"]
     wcoreStorage["Storage.cs"]
+    wcoreTranscriptModel["TranscriptModel.cs"]
     wcoreUIRegionDetector["UIRegionDetector.cs"]
     end
     winAppController --> wcoreAnalyzer
@@ -185,10 +231,12 @@ flowchart LR
     winAppController --> wcoreImages
     winAppController --> wcoreLLM
     winAppController --> wcoreLibrary
+    winAppController --> wcoreRecording
     winAppController --> wcoreStorage
     winAppSettings --> wcoreChatGPTPlan
     winAppSettings --> wcoreCodexClient
     winAppSettings --> wcoreLLM
+    winAppSettings --> wcoreRecording
     winAppSettings --> wcoreStorage
     winCanvasView --> wcoreAnnotation
     winCanvasView --> wcoreGeometry
@@ -207,27 +255,46 @@ flowchart LR
     winLibraryModel --> wcoreImages
     winLibraryModel --> wcoreLLM
     winLibraryModel --> wcoreLibrary
+    winLibraryModel --> wcoreStorage
     winMainWindow --> wcoreAnnotation
     winMainWindow --> wcoreLibrary
     winProgram --> wcoreAnnotation
     winProgram --> wcoreImages
+    winRecordingController --> wcoreImages
+    winRecordingController --> wcoreLibrary
+    winRecordingController --> wcoreRecording
+    winRecordingHandoffBuilder --> wcoreAudioMix
+    winRecordingHandoffBuilder --> wcoreImages
+    winRecordingHandoffBuilder --> wcoreLibrary
+    winRecordingHandoffBuilder --> wcoreRecordingHandoff
+    winRecordingOutline --> wcoreRecording
+    winRecordingOutline --> wcoreRecordingHandoff
     winRendering --> wcoreAnnotation
     winRendering --> wcoreImages
     winScreenCapture --> wcoreImages
+    winScreenRecorder --> wcoreAudioMix
+    winScreenRecorder --> wcoreImages
+    winScreenRecorder --> wcoreRecording
     winScrollCaptureSession --> wcoreImages
     winScrollCaptureSession --> wcoreScrollStitcher
     winSelectionOverlay --> wcoreImages
+    winSelectionOverlay --> wcoreRecording
     winSelectionOverlay --> wcoreUIRegionDetector
     winSettingsWindow --> wcoreChatGPTPlan
     winSettingsWindow --> wcoreLLM
     winSettingsWindow --> wcoreLibrary
+    winSettingsWindow --> wcoreRecording
     winUi --> wcoreAnnotation
     winUi --> wcoreNoteAnswer
+    winVideoFile --> wcoreAudioMix
+    winVideoFile --> wcoreImages
+    winWhisperModel --> wcoreStorage
+    winWhisperModel --> wcoreTranscriptModel
 ```
 
 ## Flow 1: capture, shortcut to editor
 
-This follows **Ctrl+Shift+1** (area or window mode). Full screen and all screens skip the overlay and call `Finish` directly (`AppController.cs:103-104`). As on macOS, the capture is on disk before the editor opens, and OCR naming and AI tags arrive later from a background task.
+This follows **Ctrl+Shift+1** (area or window mode). Full screen and all screens skip the overlay and call `Finish` directly (`AppController.cs:179-180`). As on macOS, the capture is on disk before the editor opens, and OCR naming and AI tags arrive later from a background task. A running recording does not block screenshots.
 
 ```mermaid
 sequenceDiagram
@@ -243,13 +310,18 @@ sequenceDiagram
 
     user->>hotKeys: Ctrl+Shift+1
     hotKeys->>controller: WM_HOTKEY handler, Capture(Area)
-    alt a scrolling session is running
+    alt a countdown is running
+        controller-->>user: countdown cancelled, return
+    else a scrolling session is running
         controller-->>user: ignored (Ctrl+Shift+5 would finish it)
     else capturing already
         controller-->>user: return
     end
-    controller->>screen: MonitorUnderCursor, ForegroundAppName, VisibleWindows
-    controller->>screen: CaptureMonitor for every display (Task.Run)
+    controller->>screen: MonitorUnderCursor, ForegroundAppName
+    opt capture delay above zero
+        controller->>controller: Countdown.Run on the display under the mouse
+    end
+    controller->>screen: VisibleWindows, then Screenshot for every display (Task.Run)
     screen-->>controller: frozen PixelImage per display
     controller->>overlay: new SelectionOverlay per display, Present (mouse display gets focus)
     user->>overlay: drag, click a window or panel, or a key
@@ -277,13 +349,13 @@ sequenceDiagram
 
 | Step | Source |
 |---|---|
-| Hotkey dispatch | `HotKeys.cs:36-44`, registration `AppController.cs:47-55` |
-| Guards | `AppController.cs:95-97` |
-| Freeze and overlays | `AppController.cs:100-117` |
-| Smart selection | `SelectionOverlay.cs:176-193` (`UIRegionDetector.Detect`, cached per window handle) |
-| Result handling | `AppController.cs:127-163` |
-| Save, copy, open | `AppController.Finish`, `AppController.cs:186-215`; `Workspace.Open`, `LibraryModel.cs:190-197` |
-| Background naming | `AppController.PostProcess`, `AppController.cs:218-265` |
+| Hotkey dispatch | `HotKeys.cs:36-44`, registration `AppController.cs:66-76` |
+| Guards | `AppController.cs:159-169` |
+| Delay, freeze and overlays | `AppController.cs:172-196`; `Screenshot` and `ScreenshotAll` draw the pointer through `PointerShot` when "Show the pointer in screenshots" is on (`ScreenCapture.cs:55-81`) |
+| Smart selection | `SelectionOverlay.cs:194-195` (`UIRegionDetector.Detect`, cached per window handle) |
+| Result handling | `AppController.OnSelection`, `AppController.cs:206-259` |
+| Save, copy, open | `AppController.Finish`, `AppController.cs:291-322`; `Workspace.Open`, `LibraryModel.cs:252-259` |
+| Background naming | `AppController.PostProcess`, `AppController.cs:405-462` |
 
 ## Flow 2: scrolling capture
 
@@ -314,7 +386,7 @@ sequenceDiagram
     end
 ```
 
-Source: `AppController.StartScrolling`, `AppController.cs:165-184`; `ScrollCaptureSession.cs:34-86`; exclusion from capture with `SetWindowDisplayAffinity`, `ScrollCaptureSession.cs:109-118`. `ScrollStitcher` is shared core code (`windows/src/Pinpoint.Core/ScrollStitcher.cs`).
+Source: `AppController.StartScrolling`, `AppController.cs:261-289`; `ScrollCaptureSession.cs:34-92`; exclusion from capture with `SetWindowDisplayAffinity`, `ScrollCaptureSession.cs:122`. `ScrollStitcher` is shared core code (`windows/src/Pinpoint.Core/ScrollStitcher.cs`).
 
 ## Flow 3: agent edit uses the shared loop
 
@@ -343,41 +415,132 @@ sequenceDiagram
     editor->>editor: one Checkpoint if markup or crop changed, then name and tags
 ```
 
-Source: `windows/src/Pinpoint.App/EditorModel.cs:484-518`; `windows/src/Pinpoint.Core/Agent.cs:15` (`AgentToolbox`), `222-227` (`EditAgent.RunAsync`).
+Source: `windows/src/Pinpoint.App/EditorModel.cs:484-518`; `windows/src/Pinpoint.Core/Agent.cs:15` (`AgentToolbox`), `227` (`EditAgent.RunAsync`).
+
+## Flow 4: screen recording, shortcut to handoff
+
+This follows **Ctrl+Shift+6** (Record Area or Window) from the shortcut to a saved `.mp4` with a handoff. **Ctrl+Shift+7** (Record Full Screen) skips the overlay and records the display under the mouse (`AppController.cs:175`). Pressing either record shortcut while recording stops it. Every recording, whatever ends it, is saved by `RecordingController.Finish`. The behaviour behind each step (states, audio mixing, failure handling, the transcript model) is in [`../capture/capture-pipeline.md`](../capture/capture-pipeline.md#windows-screen-recording).
+
+```mermaid
+sequenceDiagram
+    actor user as User
+    participant controller as AppController
+    participant overlay as SelectionOverlay
+    participant rc as RecordingController
+    participant recorder as ScreenRecorder
+    participant writer as Mp4Writer
+    participant video as VideoFile
+    participant store as LibraryStore
+    participant builder as RecordingHandoffBuilder
+
+    user->>controller: Ctrl+Shift+6 (HotKeyCenter, Capture(RecordArea))
+    alt recorder is Recording
+        controller->>rc: Stop, then Finish below
+    else recorder is busy
+        controller-->>user: ignored
+    end
+    controller->>overlay: freeze displays with GDI, recording mode
+    user->>overlay: pick, adjust (SelectionAdjust), Record or Enter
+    overlay->>controller: OnSelection(Region or Window)
+    controller->>rc: Record(RecordTarget, app, capture delay)
+    opt delay above zero
+        rc->>rc: Countdown.Run on the recorded display
+    end
+    rc->>recorder: new ScreenRecorder(target, RecordingOptions, temp path)
+    rc->>recorder: Start (Task.Run)
+    recorder->>recorder: Gpu, CaptureInterop item, RecordingGeometry.CappedPixelSize, AudioMixer inputs
+    recorder->>writer: new Mp4Writer(path, width, height, audio, gpu)
+    rc->>rc: new RecordingOutline (red frame, elapsed time, Stop)
+    loop until Stop
+        recorder->>recorder: FrameArrived, VideoScaler.Convert to NV12
+        recorder->>writer: WriteVideo, at most 30 a second
+        recorder->>writer: WriteAudio from the mix every 20 ms
+    end
+    user->>rc: Stop (outline button, tray or shortcut)
+    rc->>recorder: Dispose (Task.Run): Stop writes the last audio and frame
+    recorder->>writer: Finish, then Dispose closes the file
+    rc->>video: Probe(path) (Task.Run)
+    video-->>rc: playable, poster
+    alt playable
+        rc->>store: CreateRecording(path, poster, width, height, name, app) (Task.Run)
+        store-->>rc: CaptureMeta (video moved in, poster as original.png)
+    else not playable, or the save failed
+        rc->>rc: Rescue to Videos\Pinpoint, error notice
+    end
+    rc->>rc: Reset to Idle, remove the temp folder
+    rc->>controller: Imported(meta, poster), RecordingImported
+    controller->>controller: LibraryChanged, open in the video player or notify, PostProcess(poster)
+    controller->>builder: Build(id, library)
+    builder->>video: ReadSpeechAudio, then WhisperModel.EnsureAsync and Whisper.net
+    builder->>video: Sample and FrameAt for RecordingHandoff.PickKeyFrames
+    builder->>builder: transcript.json, handoff.json, handoff.md, swap into handoff/
+    builder->>controller: AppController.RaiseLibraryChanged
+```
+
+| Step | Source |
+|---|---|
+| Shortcuts and routing | registration `AppController.cs:74-75`; recorder guards `AppController.cs:160-164` |
+| Pick to `RecordTarget` | `AppController.OnSelection`, `AppController.cs:213-226`; `RecordTarget`, `ScreenRecorder.cs:19-32`; handles from `SelectionAdjust`, `windows/src/Pinpoint.Core/Recording.cs:83-145` |
+| Hand to the controller | `AppController.StartRecording`, `AppController.cs:324-327`; controller wired at `AppController.cs:48-55` |
+| Countdown and start | `RecordingController.Record`, `RecordingController.cs:37-80` |
+| Recorder start | `ScreenRecorder.Start`, `ScreenRecorder.cs:82-127` (`new Mp4Writer` at `:100`) |
+| Frames and audio | `WriteVideo` at `ScreenRecorder.cs:203` and `220`; `WriteAudio` at `246-254`; `Mp4Writer`, `ScreenRecorder.cs:500-689` |
+| Stop and close | `ScreenRecorder.Stop` and `Dispose`, `ScreenRecorder.cs:268-312` |
+| Probe, save or rescue | `RecordingController.Finish`, `RecordingController.cs:125-168`; `VideoFile.Probe`, `VideoFile.cs:97-111`; `LibraryStore.CreateRecording`, `windows/src/Pinpoint.Core/Library.cs:117-146` |
+| After saving | `AppController.RecordingImported`, `AppController.cs:329-337` |
+| Handoff | `RecordingHandoffBuilder.Build`, `RecordingHandoffBuilder.cs:21`; rules in `windows/src/Pinpoint.Core/RecordingHandoff.cs`; model in `WhisperModel.cs` and `windows/src/Pinpoint.Core/TranscriptModel.cs` |
+
+Two other paths reach the same save. Quitting calls `RecordingController.StopForQuit`, which waits for `Finish`. Signing out goes from `Program`'s `SessionEnding` handler through `AppController.SaveRecordingForSessionEnd` (`Program.cs:41-45`, `AppController.cs:138`) to `RecordingController.SaveForSessionEnd` (`RecordingController.cs:197`), which probes and calls `CreateRecording` on the calling thread with no dialogs and no handoff.
 
 ## How it was derived
 
-The edges came from a script modelled on the one in [`README.md`](README.md), adapted for C#: it strips comments and string literals from every file in `windows/src/*/*.cs`, collects names declared with `class`, `record`, `struct`, `enum` or `interface` (with C# modifiers), and reports which other files use each name with word-boundary matching. It found 142 edges: 40 inside the core, 51 inside the app and 51 from the app to the core, and none from the core to the app. The diagrams above draw the subsets described in each section. Every edge backed by a single symbol was checked for a use that is not a member access; one symbol was dropped from the ledger because it only appears as `Handoff.Markdown` (the edge stays through `Assistants`). Geometry `record struct`s were not matched by the declaration pattern, which is why they have no edges.
+The edges came from a script modelled on the one in [`README.md`](README.md), adapted for C#: it strips comments and string literals from every file in `windows/src/*/*.cs`, collects the top-level names declared with `class`, `record`, `struct`, `enum` or `interface` (with C# modifiers; types nested inside another type are not counted), and reports which other files use each name with word-boundary matching. Across 46 files it found 205 edges: 44 inside the core, 80 inside the app and 81 from the app to the core, and none from the core to the app. The same script run on the earlier snapshot (commit `95c1534`) gives that page's 142 edges exactly.
 
-The Mermaid was not rendered or parsed: no local Mermaid CLI is installed, and nothing was sent to a remote renderer. Snapshot: branch `dev`, commit `95c1534`, with uncommitted edits to `windows/Directory.Build.props` and `windows/src/Pinpoint.Core/ChatGPTPlan.cs` in the working tree.
+Every edge backed by a single symbol was checked for a use that is not a member access. Three were dropped, leaving 202 (43 inside the core, 79 inside the app, 80 from the app to the core):
+
+| Dropped edge | Why |
+|---|---|
+| `RecordingHandoffBuilder.cs` to `Assistants.cs` | `Markdown` only appears as `RecordingHandoff.Markdown(...)`, not the `Markdown` class in `Assistants.cs` |
+| `RecordingHandoff.cs` to `Assistants.cs` (core) | `Markdown` is the name of its own method |
+| `Program.cs` to `LibraryModel.cs` | `Workspace` only appears as the property `controller.Workspace` |
+
+So `Program.cs` gains no type edge from the recording port: its `SessionEnding` handler reaches the recorder through `AppController.SaveRecordingForSessionEnd`, a member of a type it already named. The diagrams above draw the subsets described in each section. `record struct` types such as the geometry types and `TranscriptWord` (`RecordingHandoff.cs:13`) were not matched by the declaration pattern, which is why they have no edges.
+
+The Mermaid was not rendered or parsed: no local Mermaid CLI is installed, and nothing was sent to a remote renderer. Snapshot: branch `dev`, commit `35c0a7a`, with the Windows recording port uncommitted in the working tree (the new files listed in the ledgers are untracked, and `AppController.cs`, `AppSettings.cs`, `Imaging.cs`, `LibraryModel.cs`, `MainWindow.cs`, `Native.cs`, `Program.cs`, `ScreenCapture.cs`, `SelectionOverlay.cs`, `SettingsWindow.cs`, `Ui.cs` and `Pinpoint.Core/Library.cs` are modified).
 
 ## Edge ledger
 
-### Pinpoint.App to Pinpoint.App (41 drawn)
+### Pinpoint.App to Pinpoint.App (64 drawn)
 
 | From | To | Symbols |
 |---|---|---|
 | `AppController.cs` | `AppSettings.cs` | `AppSettings` |
+| `AppController.cs` | `Countdown.cs` | `Countdown` |
 | `AppController.cs` | `EditorModel.cs` | `EditorModel` |
 | `AppController.cs` | `HotKeys.cs` | `HotKeyCenter` |
 | `AppController.cs` | `Imaging.cs` | `Bitmaps`, `WindowsVision` |
 | `AppController.cs` | `LibraryModel.cs` | `Workspace` |
 | `AppController.cs` | `MainWindow.cs` | `MainWindow` |
+| `AppController.cs` | `RecordingController.cs` | `RecordingController` |
+| `AppController.cs` | `RecordingHandoffBuilder.cs` | `RecordingHandoffBuilder` |
 | `AppController.cs` | `ScreenCapture.cs` | `MonitorInfo`, `ScreenCapture` |
+| `AppController.cs` | `ScreenRecorder.cs` | `RecordTarget` |
 | `AppController.cs` | `ScrollCaptureSession.cs` | `ScrollCaptureSession` |
 | `AppController.cs` | `SelectionOverlay.cs` | `SelectionOverlay`, `SelectionResult` |
 | `AppController.cs` | `SettingsWindow.cs` | `SettingsWindow` |
 | `CanvasView.cs` | `AppSettings.cs` | `AppSettings` |
 | `CanvasView.cs` | `EditorModel.cs` | `EditorModel`, `Tool` |
 | `CanvasView.cs` | `Rendering.cs` | `AnnotationRenderer` |
+| `Countdown.cs` | `ScreenCapture.cs` | `MonitorInfo` |
 | `EditorModel.cs` | `AppController.cs` | `AppController` |
 | `EditorModel.cs` | `AppSettings.cs` | `AppSettings` |
 | `EditorModel.cs` | `Imaging.cs` | `Bitmaps`, `WindowsVision` |
 | `EditorModel.cs` | `Rendering.cs` | `AnnotationRenderer`, `QuickStyle` |
 | `LibraryModel.cs` | `AppController.cs` | `AppController` |
 | `LibraryModel.cs` | `AppSettings.cs` | `AppSettings` |
-| `LibraryModel.cs` | `EditorModel.cs` | `EditorModel` |
+| `LibraryModel.cs` | `EditorModel.cs` | `EditorModel`, `Observable` |
 | `LibraryModel.cs` | `Imaging.cs` | `Bitmaps` |
+| `LibraryModel.cs` | `RecordingHandoffBuilder.cs` | `RecordingHandoffBuilder` |
 | `MainWindow.cs` | `AppController.cs` | `AppController`, `CaptureMode` |
 | `MainWindow.cs` | `AppSettings.cs` | `AppSettings` |
 | `MainWindow.cs` | `CanvasView.cs` | `CanvasHost`, `CanvasView` |
@@ -386,7 +549,21 @@ The Mermaid was not rendered or parsed: no local Mermaid CLI is installed, and n
 | `MainWindow.cs` | `Rendering.cs` | `QuickStyle` |
 | `Program.cs` | `AppController.cs` | `AppController` |
 | `Program.cs` | `Imaging.cs` | `WicCodec`, `WpfTextMeasurer` |
+| `RecordingController.cs` | `AppSettings.cs` | `AppSettings` |
+| `RecordingController.cs` | `Countdown.cs` | `Countdown` |
+| `RecordingController.cs` | `RecordingOutline.cs` | `RecordingOutline` |
+| `RecordingController.cs` | `ScreenRecorder.cs` | `RecordTarget`, `RecordingOptions`, `ScreenRecorder` |
+| `RecordingController.cs` | `VideoFile.cs` | `VideoFile` |
+| `RecordingHandoffBuilder.cs` | `AppController.cs` | `AppController` |
+| `RecordingHandoffBuilder.cs` | `Imaging.cs` | `Bitmaps` |
+| `RecordingHandoffBuilder.cs` | `VideoFile.cs` | `VideoFile` |
+| `RecordingHandoffBuilder.cs` | `WhisperModel.cs` | `WhisperModel` |
+| `RecordingOutline.cs` | `ScreenRecorder.cs` | `RecordTarget` |
 | `Rendering.cs` | `Imaging.cs` | `Bitmaps` |
+| `ScreenCapture.cs` | `AppSettings.cs` | `AppSettings` |
+| `ScreenCapture.cs` | `ScreenRecorder.cs` | `PointerShot` |
+| `ScreenRecorder.cs` | `ScreenCapture.cs` | `MonitorInfo`, `WindowInfo` |
+| `ScreenRecorder.cs` | `VideoFile.cs` | `Bgrx` |
 | `ScrollCaptureSession.cs` | `ScreenCapture.cs` | `MonitorInfo`, `ScreenCapture` |
 | `SelectionOverlay.cs` | `Imaging.cs` | `Bitmaps` |
 | `SelectionOverlay.cs` | `ScreenCapture.cs` | `MonitorInfo`, `WindowInfo` |
@@ -394,12 +571,15 @@ The Mermaid was not rendered or parsed: no local Mermaid CLI is installed, and n
 | `SettingsWindow.cs` | `AppSettings.cs` | `AppSettings` |
 | `SettingsWindow.cs` | `ScreenCapture.cs` | `ScreenCapture` |
 | `SettingsWindow.cs` | `SpeechDictation.cs` | `ExternalDictation` |
+| `SettingsWindow.cs` | `WhisperModel.cs` | `WhisperModel` |
 | `SpeechDictation.cs` | `AppSettings.cs` | `AppSettings` |
 | `Ui.cs` | `EditorModel.cs` | `EditorModel` |
 | `Ui.cs` | `Rendering.cs` | `AnnotationRenderer` |
 | `Ui.cs` | `SpeechDictation.cs` | `ExternalDictation`, `SpeechDictation` |
+| `WhisperModel.cs` | `AppController.cs` | `AppController` |
+| `WhisperModel.cs` | `AppSettings.cs` | `AppSettings` |
 
-### Pinpoint.App to Pinpoint.Core (44 drawn)
+### Pinpoint.App to Pinpoint.Core (65 drawn)
 
 | From | To | Symbols |
 |---|---|---|
@@ -409,17 +589,19 @@ The Mermaid was not rendered or parsed: no local Mermaid CLI is installed, and n
 | `AppController.cs` | `Images.cs` | `ImageFiles`, `PixelImage` |
 | `AppController.cs` | `LLM.cs` | `ILLMClient`, `LLMException` |
 | `AppController.cs` | `Library.cs` | `CaptureMeta`, `LibraryStore` |
+| `AppController.cs` | `Recording.cs` | `CaptureDelay` |
 | `AppController.cs` | `Storage.cs` | `AppPaths` |
 | `AppSettings.cs` | `ChatGPTPlan.cs` | `ChatGPTAccount`, `ChatGPTPlanClient`, `ModelPicker` |
 | `AppSettings.cs` | `CodexClient.cs` | `CodexClient` |
 | `AppSettings.cs` | `LLM.cs` | `ILLMClient`, `LLMException`, `ProviderKind`, `ProviderSettings` |
+| `AppSettings.cs` | `Recording.cs` | `CaptureDelay` |
 | `AppSettings.cs` | `Storage.cs` | `ISecretStore`, `KeyValueStore`, `SecretStore` |
 | `CanvasView.cs` | `Annotation.cs` | `Annotation`, `AnnotationKind` |
 | `CanvasView.cs` | `Geometry.cs` | `GeometryMath` |
 | `EditorModel.cs` | `Agent.cs` | `AgentState`, `EditAgent` |
 | `EditorModel.cs` | `Analyzer.cs` | `Analysis`, `Analyzer` |
 | `EditorModel.cs` | `Annotation.cs` | `Annotation`, `AnnotationKind`, `Notes` |
-| `EditorModel.cs` | `Assistants.cs` | `Assistants` |
+| `EditorModel.cs` | `Assistants.cs` | `Assistants`, `Markdown` |
 | `EditorModel.cs` | `Handoff.cs` | `Handoff` |
 | `EditorModel.cs` | `Images.cs` | `AtomicFile`, `ImageFiles`, `PixelImage` |
 | `EditorModel.cs` | `LLM.cs` | `ILLMClient`, `LLMException` |
@@ -431,23 +613,42 @@ The Mermaid was not rendered or parsed: no local Mermaid CLI is installed, and n
 | `LibraryModel.cs` | `Images.cs` | `PixelImage` |
 | `LibraryModel.cs` | `LLM.cs` | `ILLMClient`, `LLMException` |
 | `LibraryModel.cs` | `Library.cs` | `CaptureMeta`, `LibraryStore` |
+| `LibraryModel.cs` | `Storage.cs` | `RecycleBin` |
 | `MainWindow.cs` | `Annotation.cs` | `AnnotationKind`, `Notes` |
 | `MainWindow.cs` | `Library.cs` | `CaptureMeta` |
 | `Program.cs` | `Annotation.cs` | `TextMetrics` |
 | `Program.cs` | `Images.cs` | `ImageFiles` |
+| `RecordingController.cs` | `Images.cs` | `PixelImage` |
+| `RecordingController.cs` | `Library.cs` | `CaptureMeta`, `LibraryException`, `LibraryStore` |
+| `RecordingController.cs` | `Recording.cs` | `RecordingGeometry` |
+| `RecordingHandoffBuilder.cs` | `AudioMix.cs` | `AudioMath` |
+| `RecordingHandoffBuilder.cs` | `Images.cs` | `AtomicFile` |
+| `RecordingHandoffBuilder.cs` | `Library.cs` | `CaptureMeta`, `LibraryException`, `LibraryStore` |
+| `RecordingHandoffBuilder.cs` | `RecordingHandoff.cs` | `FrameSample`, `HandoffRecord`, `KeyFrame`, `RecordingHandoff`, `TranscriptNotes` |
+| `RecordingOutline.cs` | `Recording.cs` | `RecordingGeometry` |
+| `RecordingOutline.cs` | `RecordingHandoff.cs` | `RecordingHandoff` |
 | `Rendering.cs` | `Annotation.cs` | `Annotation`, `AnnotationKind`, `Notes` |
 | `Rendering.cs` | `Images.cs` | `PixelImage` |
 | `ScreenCapture.cs` | `Images.cs` | `PixelImage` |
+| `ScreenRecorder.cs` | `AudioMix.cs` | `AudioMath`, `AudioMixer`, `LinearResampler` |
+| `ScreenRecorder.cs` | `Images.cs` | `PixelImage` |
+| `ScreenRecorder.cs` | `Recording.cs` | `RecordingGeometry` |
 | `ScrollCaptureSession.cs` | `Images.cs` | `PixelImage` |
 | `ScrollCaptureSession.cs` | `ScrollStitcher.cs` | `ScrollStitcher` |
 | `SelectionOverlay.cs` | `Images.cs` | `PixelImage` |
+| `SelectionOverlay.cs` | `Recording.cs` | `SelectionAdjust`, `SelectionHandle` |
 | `SelectionOverlay.cs` | `UIRegionDetector.cs` | `UIRegionDetector` |
 | `SettingsWindow.cs` | `ChatGPTPlan.cs` | `ChatGPTAccount`, `ModelPicker` |
 | `SettingsWindow.cs` | `LLM.cs` | `LLMException`, `ProviderKind`, `ProviderSettings` |
 | `SettingsWindow.cs` | `Library.cs` | `LibraryStore` |
+| `SettingsWindow.cs` | `Recording.cs` | `CaptureDelay` |
 | `Ui.cs` | `Annotation.cs` | `AnnotationKind` |
 | `Ui.cs` | `NoteAnswer.cs` | `NoteAnswer` |
+| `VideoFile.cs` | `AudioMix.cs` | `AudioMath`, `LinearResampler` |
+| `VideoFile.cs` | `Images.cs` | `PixelImage` |
+| `WhisperModel.cs` | `Storage.cs` | `AppPaths` |
+| `WhisperModel.cs` | `TranscriptModel.cs` | `ModelDownload`, `ModelDownloadException`, `TranscriptModelInfo` |
 
 ## What the graph leaves out
 
-Edges to `Native.cs`, `Ui.cs`, `Log.cs`, `Json.cs` and the geometry types; edges inside the core (the same shape as the Swift core in [`module-graph.md`](module-graph.md), plus `Storage.cs` for settings and secrets); the tests project's file edges; the window layout code inside `MainWindow.cs` and `SettingsWindow.cs` (the app builds its UI in C#, with no XAML files); and run-time behaviour that was not traced, such as the settings window and dictation.
+Edges to `Native.cs`, `Ui.cs`, `Log.cs`, `Json.cs` and the `record struct` types; edges inside the core (the same shape as the Swift core in [`module-graph.md`](module-graph.md), plus `Storage.cs` for settings and secrets, and the recording helpers: `Library.cs` uses `RecordingGeometry` for placeholder posters, and `Recording.cs` and `RecordingHandoff.cs` use `PixelImage`); the classes inside `ScreenRecorder.cs` (`Gpu`, `VideoScaler`, `Mp4Writer`, `AudioInput`, `CaptureInterop`, `PointerShot`), which share one file node; the tests project's file edges; the window layout code inside `MainWindow.cs` and `SettingsWindow.cs` (the app builds its UI in C#, with no XAML files); and run-time behaviour that was not traced, such as the settings window, dictation and the Whisper download dialog.

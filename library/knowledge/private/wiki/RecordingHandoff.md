@@ -89,7 +89,14 @@ All struct fields are `public var` with memberwise public initialisers (`Recordi
 
 ## Windows
 
-No Windows counterpart; the Windows preview has no screen recording.
+`TranscriptSegment`, `KeyFrame`, `TranscriptWord`, `FrameSample`, `HandoffRecord`, `TranscriptNotes` and `RecordingHandoff` in `windows/src/Pinpoint.Core/RecordingHandoff.cs:7-177`, ported with the same rules and constants (`:44-57`). `handoff.json` uses the same keys as the macOS app, so either app reads the other's (`:18`). Differences:
+
+- The data types are C# records; `HandoffRecord.ContentEquals` compares content including the lists, since record equality compares list references (`RecordingHandoff.cs:19-32`).
+- Windows only: `TranscriptNotes` holds the five "No transcript: ..." reasons: no audio (with a pointer to Record Microphone in the taskbar-corner menu), model not downloaded, model download failed, audio unreadable, and transcription failed on this PC (`RecordingHandoff.cs:35-42`). The macOS builder writes its own notes.
+- `Signature` takes a `PixelImage` and uses `Resized(size, size).Luma()` (`RecordingHandoff.cs:82`).
+- `Join` turns backslashes into forward slashes, so Windows paths still work as Markdown links; `LinkTarget` wraps paths holding a space or parenthesis in `<...>` (`RecordingHandoff.cs:167-176`).
+- Callers: [[RecordingHandoffBuilder]] (Windows) `Run`, `Write` and `Export`; [[RecordingOutline]] and [[AppController]] use `Timestamp` for the elapsed time.
+- Tested by `RecordingHandoffTests` in `windows/tests/Pinpoint.Core.Tests/RecordingTests.cs:101-211`, including `RecordRoundTripsWithMacKeys` (`:197`).
 
 ## Related
 

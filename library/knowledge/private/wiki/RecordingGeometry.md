@@ -86,7 +86,16 @@ public enum CaptureDelay {
 
 ## Windows
 
-No Windows counterpart.
+`RecordingGeometry` and `CaptureDelay` in `windows/src/Pinpoint.Core/Recording.cs:6-77`, ported with the same rules (`:5`).
+
+- Kept: `MaxRecordingEdge` (1920), `EvenPixelSize`, `CappedPixelSize` (which mirrors the Swift `max` NaN behaviour, `Recording.cs:24-25`), `FileName`, `ControlOrigin` and `PlaceholderPoster` (`Recording.cs:9-65`). `CaptureDelay.Options`, `Normalized` and `Label` match (`:69-77`).
+- `FileName` takes a UTC `DateTime` and an optional `TimeZoneInfo` and formats with the invariant culture (`Recording.cs:32-36`).
+- `ControlOrigin` works in screen coordinates with a top-left origin, so "below" is `MaxY + gap` and the fallback sits 24 px up from the bottom edge; `screen` is the work area (`Recording.cs:38-51`).
+- Not ported: `sourceRect`, `screenRect` and `appKitRect`, which convert between pixels and AppKit points. Windows works in physical pixels throughout.
+- Windows only: `FitRect` places a source inside the output size as large as fits, centred, keeping the aspect ratio and even pixel offsets for NV12; zero or invalid sizes give the whole output (`Recording.cs:53-61`). The recorder uses it to letterbox a window that changes size.
+- `PlaceholderPoster` is a `PixelImage.Solid` of RGB 28, 28, 33, clamped to 2...8192 px (`Recording.cs:64-65`).
+- Callers: [[ScreenRecorder]] (`CappedPixelSize`, `FitRect`), `RecordingController` (`FileName`, see [[RecordingController]]), [[RecordingOutline]] (`ControlOrigin`), [[LibraryStore]] `CreateRecording` (`PlaceholderPoster`), [[AppController]] and [[AppSettings]] (`CaptureDelay`).
+- Tested by `RecordingGeometryTests` in `windows/tests/Pinpoint.Core.Tests/RecordingTests.cs:6-59`: `EvenAndCappedPixelSizes` (`:9`), `FileNameAndDelayOptions` (`:21`), `ControlOriginPrefersBelowThenAboveThenInside` (`:32`), `FitRectLetterboxesAndKeepsEvenPixels` (`:44`) and `PlaceholderPosterIsClampedAndDark` (`:53`).
 
 ## Related
 

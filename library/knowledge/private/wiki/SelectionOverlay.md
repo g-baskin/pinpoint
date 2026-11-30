@@ -84,7 +84,11 @@ Grouped private view: `private final class SelectionView: NSView` (`SelectionOve
 
 ## Windows
 
-`SelectionOverlay`, `SelectionView` and `SelectionResult` in `windows/src/Pinpoint.App/SelectionOverlay.cs:11-440`, one overlay per display over a frozen screenshot. Keys: drag for an area, click for a window or panel, F or Enter for the display, A for all displays, S for scrolling, Esc or right-click to cancel (`SelectionOverlay.cs:21-24`).
+`SelectionOverlay`, `SelectionView` and `SelectionResult` in `windows/src/Pinpoint.App/SelectionOverlay.cs:11-535`, one overlay per display over a frozen screenshot. Keys: drag for an area, click for a window or panel, F or Enter for the display, A for all displays, S for scrolling, Esc or right-click to cancel (`SelectionOverlay.cs:21-26`).
+
+- Recording mode: the `recording` constructor flag (set by [[AppController]] for `CaptureMode.RecordArea`) turns scrolling off, cuts the toolbar to Full Screen and Cancel, makes A and S do nothing, shows "Record: drag an area · Click a window to record it · Edge = whole screen · …" and labels the whole-screen hover "Click to record" (`SelectionOverlay.cs:35`, `:50`, `:151-154`, `:243-245`, `:332`, `:341-345`, `:527-528`).
+- A drag of 4+ pixels or a click on a panel doesn't record at once: `SetAdjusting` keeps the area, drawn with white, accent-edged 8 px handles from [[SelectionAdjust]], the size label hint "Drag the edges to resize or the middle to move · Enter to record · Esc to cancel", and a highlighted "Record (Enter)" button first in the toolbar (`SelectionOverlay.cs:236`, `:251-257`, `:270-277`, `:324-325`, `:337`, `:363`, `:497-506`).
+- While adjusting, the cursor shows resize arrows over handles and edges and a move cursor inside. Mouse down on a handle resizes, inside moves, and outside clears the area for a new drag; the Record button or Enter picks the adjusted area (`SelectionOverlay.cs:267-268`, `:393`, `:422-435`, `:463-470`, `:488-494`, `:522`).
 
 ## Related
 

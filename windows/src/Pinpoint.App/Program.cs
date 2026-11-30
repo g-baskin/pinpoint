@@ -38,7 +38,11 @@ internal static class Program
         app.Startup += (_, _) => controller.Start();
         // Save and remove the tray icon while the dispatcher is still running.
         app.Exit += (_, _) => controller.Dispose();
-        app.SessionEnding += (_, _) => controller.Workspace.SaveCurrent();
+        app.SessionEnding += (_, _) =>
+        {
+            controller.Workspace.SaveCurrent();
+            controller.SaveRecordingForSessionEnd();
+        };
 
         var listener = new Thread(() =>
         {

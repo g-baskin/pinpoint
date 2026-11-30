@@ -88,11 +88,59 @@ internal sealed class LibraryModel : Observable
         catch (System.Runtime.InteropServices.COMException) { Status = "Another app is using the clipboard. Try again."; }
     }
 
-    /// <summary>Copies the image's file path as text, for pasting into a coding CLI in the terminal.</summary>
+    /// <summary>Copies the file path (the video for recordings) as text, for pasting into a coding CLI in the terminal.</summary>
     public void CopyPath(Guid id)
     {
-        Bitmaps.CopyText(Store.BestPath(id));
+        Bitmaps.CopyText(Store.SharePath(id));
         Status = "Copied the file path.";
+    }
+
+    /// <summary>Copies the recording's handoff.md (frames by absolute path, plus the transcript) for pasting into a coding agent.</summary>
+    public async void CopyForAgent(Guid id)
+    {
+        var builder = RecordingHandoffBuilder.Shared;
+        if (builder.IsBuilding(id) || !File.Exists(Store.HandoffMarkdownPath(id))) Status = "Preparing handoff…";
+        try
+        {
+            var path = await builder.MarkdownPath(id, Store);
+            Bitmaps.CopyText(await File.ReadAllTextAsync(path));
+            Status = "Copied the handoff. Paste it into your coding agent.";
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Status = $"Couldn't prepare the handoff: {e.Message}";
+        }
+    }
+
+    /// <summary>Writes a self-contained copy next to where the user picks: frames/, transcript.json, the video and a handoff.md with relative paths.</summary>
+    public async void ExportHandoff(Guid id, System.Windows.Window? owner)
+    {
+        if (Store.Meta(id) is not { } meta) return;
+        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Choose where to save the handoff folder" };
+        if (dlg.ShowDialog(owner) != true) return;
+        var invalid = Path.GetInvalidFileNameChars();
+        var safe = new string(meta.Name.Select(c => invalid.Contains(c) ? '-' : c).ToArray()).Trim();
+        if (safe.Length > 60) safe = safe[..60].Trim();
+        var dest = Path.Combine(dlg.FolderName, $"{(safe.Length == 0 ? "Recording" : safe)} handoff");
+        if (Directory.Exists(dest) || File.Exists(dest))
+        {
+            var answer = System.Windows.MessageBox.Show($"“{Path.GetFileName(dest)}” already exists there. Move it to the Recycle Bin and export again?",
+                                                        "Export Handoff Folder", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
+            if (answer != System.Windows.MessageBoxResult.Yes) return;
+            try { RecycleBin.Send(dest, Path.Combine(Store.Root, ".trash")); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Couldn't replace the old folder: {e.Message}"; return; }
+        }
+        Status = "Preparing handoff…";
+        try
+        {
+            var md = await RecordingHandoffBuilder.Shared.Export(id, Store, dest);
+            AppController.RevealInExplorer(md);
+            Status = $"Exported the handoff: {Path.GetFileName(dest)}";
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Status = $"Couldn't export the handoff: {e.Message}";
+        }
     }
 
     public void Delete(IReadOnlyList<Guid> ids)
@@ -212,6 +260,13 @@ internal sealed class Workspace : Observable
 
     public void Open(Guid id)
     {
+        if (Store.Meta(id) is { IsRecording: true })
+        {
+            // Recordings play in the default video player; markup is for screenshots.
+            if (Store.VideoPath(id) is { } video) AppController.OpenInDefaultApp(video);
+            else Library.Status = "Couldn't play that recording: its video is missing.";
+            return;
+        }
         if (Store.Meta(id) is { } meta && Store.Original(id) is { } img) Open(meta, img);
         else Library.Status = "Couldn't open that capture: its files are missing or unreadable.";
     }

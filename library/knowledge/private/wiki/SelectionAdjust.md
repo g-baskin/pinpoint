@@ -64,7 +64,12 @@ public enum SelectionAdjust {
 
 ## Windows
 
-No Windows counterpart; the Windows app has no screen recording.
+`SelectionHandle` and `SelectionAdjust` in `windows/src/Pinpoint.Core/Recording.cs:80-145`, with the same rules. Differences:
+
+- `MinSide` is 16 device-independent pixels (`Recording.cs:85-86`); the overlay divides it by the display scale because it works in physical pixels (`windows/src/Pinpoint.App/SelectionOverlay.cs:424`).
+- `AllHandles` lists the eight handles for drawing (`Recording.cs:88`). `HandleAt` is the `handle(at:in:)` counterpart and `Move` takes `dx` and `dy` rather than a size (`:103-117`, `:139-144`).
+- The Windows [[SelectionOverlay]] (`SelectionView`) draws a handle box at each `Point`, picks the cursor with `HandleAt` (diagonal, vertical or horizontal resize arrows, a move cursor inside), and calls `Resize` or `Move` while dragging (`SelectionOverlay.cs:259-277`, `:422-426`, `:463-468`).
+- Tested by `SelectionAdjustTests` in `windows/tests/Pinpoint.Core.Tests/RecordingTests.cs:61-99`: `HandleHitTesting` (`:67`), `ResizeMovesOnlyDraggedEdges` (`:79`), `ResizeKeepsMinimumSideAndBounds` (`:87`) and `MoveStaysInsideBounds` (`:94`).
 
 ## Related
 

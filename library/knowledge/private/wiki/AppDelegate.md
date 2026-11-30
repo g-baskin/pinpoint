@@ -143,7 +143,7 @@ app.run()
 
 ## Windows
 
-[[AppController]] (`windows/src/Pinpoint.App/AppController.cs`) with `Program.cs`. Pinpoint runs from the taskbar-corner icon; shortcuts are Ctrl+Shift+1 to 5 and Ctrl+Shift+L (no recording shortcuts), and a second launch brings the running copy forward.
+[[AppController]] (`windows/src/Pinpoint.App/AppController.cs`) with `Program.cs`. Pinpoint runs from the taskbar-corner icon; shortcuts are Ctrl+Shift+1 to 5, Ctrl+Shift+6 and 7 to record (area or window, full screen) and Ctrl+Shift+L, and a second launch brings the running copy forward. The recording menu items, Capture Delay submenu and save-on-quit live in [[AppController]]; the recording state machine is [[RecordingController]].
 
 ## Related
 

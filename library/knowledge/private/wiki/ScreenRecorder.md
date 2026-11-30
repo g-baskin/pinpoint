@@ -109,7 +109,17 @@ final class RecordingController {
 
 ## Windows
 
-No Windows counterpart; the Windows preview has no screen recording.
+`ScreenRecorder` in `windows/src/Pinpoint.App/ScreenRecorder.cs:41-312`, with its helpers in the same file: `RecordTarget` and `RecordingOptions` (`:19-34`, on macOS part of [[CaptureService]]), `AudioInput` (`:314-391`), `Gpu` (`:393-426`), `VideoScaler` (`:428-494`), `Mp4Writer` (`:496-689`), `CaptureInterop` (`:691-753`) and `PointerShot` (`:755-804`). The state machine is a separate class, [[RecordingController]]. The macOS recorder hands the whole file to the system; the Windows one builds the file itself:
+
+- `RecordTarget` is `Area` (a rect in physical pixels relative to its monitor), `Window` or `Screen`; `ScreenRect` gives the on-screen rect for the outline, following a window's current frame (`ScreenRecorder.cs:18-32`). `RecordingOptions` holds pointer, system audio and microphone (`:34`).
+- `Start` needs Windows 10 version 2004 or later. It creates a hardware D3D11 device (`Gpu`), a capture item for the window or monitor, an output size from `RecordingGeometry.CappedPixelSize` of the cropped area, the audio inputs, an `Mp4Writer`, and a free-threaded frame pool and capture session with pointer capture set from the options (`ScreenRecorder.cs:82-127`).
+- Frames: each arriving frame is cropped to the area, fitted with `RecordingGeometry.FitRect` and converted to NV12 on the GPU by `VideoScaler`. A window that changes size recreates the pool and keeps the original output size, letterboxed (`ScreenRecorder.cs:157-196`). At most 30 frames a second are written; a 100 ms idle timer writes a held-back frame and repeats the last frame each second while the screen is still (`:198-229`).
+- Audio: `AudioInput` wraps a WASAPI loopback (system audio) or microphone capture, converts each chunk to 48 kHz stereo floats with `AudioMath` and `LinearResampler`, and writes it into an [[AudioMixer]] at the shared clock (`ScreenRecorder.cs:314-391`). A pump thread reads the mix every 20 ms, 0.25 s behind the clock, and writes 16-bit PCM to the file as AAC (`:231-254`).
+- A microphone that can't be opened or started (Windows privacy settings, or none) doesn't stop the recording: it sets `MicrophoneNote` to "Recording without the microphone: …", which the controller shows as a notice (`ScreenRecorder.cs:93-99`, `:111-118`, `:129-146`).
+- `Mp4Writer` uses Media Foundation's sink writer with hardware transforms on, H.264 from GPU textures at a bitrate of width x height x 3, clamped to 2 to 12 Mbit/s, plus optional AAC. If the GPU path can't be set up it logs, deletes the partial file and copies frames to system memory instead (`ScreenRecorder.cs:496-594`).
+- Failures on capture, timer or audio threads go to `Fail`, which raises `Failed` once; a closed window or disconnected display also fails ("The window being recorded was closed") (`ScreenRecorder.cs:101-102`, `:256-265`).
+- `Stop` never throws: it stops the session and inputs, writes the last audio and repeats the last frame up to the moment Stop was pressed, then finishes the file. `Dispose` stops and frees the GPU objects and shuts Media Foundation down (`ScreenRecorder.cs:267-311`).
+- `PointerShot.Capture(monitor)` takes one screenshot through Windows.Graphics.Capture with the pointer in it, because GDI leaves the pointer out; it waits up to 2 s for a frame (`ScreenRecorder.cs:755-788`). `ScreenCapture.Screenshot` and `ScreenshotAll` use it when "Show the pointer in screenshots" is on, falling back to GDI if it fails (`windows/src/Pinpoint.App/ScreenCapture.cs:54-81`).
 
 ## Related
 

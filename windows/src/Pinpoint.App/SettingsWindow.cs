@@ -7,7 +7,7 @@ using Pinpoint.Core;
 
 namespace Pinpoint.App;
 
-/// <summary>AI provider and sign-in, what happens after each capture, notes, displays and shortcuts.</summary>
+/// <summary>AI provider and sign-in, capturing and recording, what happens after each capture, notes, displays and shortcuts.</summary>
 internal sealed class SettingsWindow : Window
 {
     private readonly AppSettings _s = AppSettings.Shared;
@@ -16,6 +16,8 @@ internal sealed class SettingsWindow : Window
     private List<string> _models = [];
     private CancellationTokenSource? _signIn;
     private bool _working;
+    private CheckBox? _mic;
+    private readonly ContentControl _model = new();
 
     public SettingsWindow()
     {
@@ -24,6 +26,8 @@ internal sealed class SettingsWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         var p = new StackPanel { Margin = new Thickness(16) };
         p.Children.Add(Group("AI provider", _provider));
+        p.Children.Add(Group("Capturing", CapturingSection()));
+        p.Children.Add(Group("Recording", RecordingSection()));
         p.Children.Add(Group("After each capture", AfterCapture()));
         p.Children.Add(Group("Voice notes", NotesSection()));
         p.Children.Add(Group("Displays", Displays()));
@@ -31,7 +35,19 @@ internal sealed class SettingsWindow : Window
         p.Children.Add(Group("Library", LibrarySection()));
         Content = new ScrollViewer { Content = p, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         BuildProvider();
-        Closed += (_, _) => _signIn?.Cancel();
+        // The taskbar-corner menu can change the microphone setting while this window is open.
+        void OnSetting(object? _, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (_mic is not null && e.PropertyName is nameof(AppSettings.RecordMicrophone) or null) _mic.IsChecked = _s.RecordMicrophone;
+        }
+        _s.PropertyChanged += OnSetting;
+        WhisperModel.Changed += BuildModel;
+        Closed += (_, _) =>
+        {
+            _signIn?.Cancel();
+            _s.PropertyChanged -= OnSetting;
+            WhisperModel.Changed -= BuildModel;
+        };
     }
 
     private static GroupBox Group(string title, UIElement content) =>
@@ -274,6 +290,60 @@ internal sealed class SettingsWindow : Window
 
     // MARK: Other sections
 
+    private UIElement CapturingSection()
+    {
+        var p = new StackPanel();
+        var options = CaptureDelay.Options.ToList();
+        var delay = new ComboBox { ItemsSource = options.Select(CaptureDelay.Label).ToList(), SelectedIndex = Math.Max(0, options.IndexOf(_s.CaptureDelay)), Width = 160, HorizontalAlignment = HorizontalAlignment.Left };
+        delay.SelectionChanged += (_, _) => { if (delay.SelectedIndex >= 0) _s.CaptureDelay = options[delay.SelectedIndex]; };
+        p.Children.Add(Field("Delay before capture", delay));
+        p.Children.Add(Hint("Counts down before the screen is grabbed, so you can open a menu first. For recordings it starts after you pick the area. Esc or a click cancels it."));
+        p.Children.Add(Check("Show the pointer in screenshots", _s.ShowPointerInScreenshots, v => _s.ShowPointerInScreenshots = v));
+        return p;
+    }
+
+    private UIElement RecordingSection()
+    {
+        var p = new StackPanel();
+        p.Children.Add(Check("Show the pointer in recordings", _s.ShowPointerInRecordings, v => _s.ShowPointerInRecordings = v));
+        p.Children.Add(Check("Record system audio", _s.RecordSystemAudio, v => _s.RecordSystemAudio = v));
+        _mic = Check("Record the microphone", _s.RecordMicrophone, v => _s.RecordMicrophone = v);
+        p.Children.Add(_mic);
+        p.Children.Add(Hint("Recordings are saved as MP4 files in your library. Stop with the Stop button next to the recording, the taskbar-corner icon, or the record shortcut again."));
+        p.Children.Add(_model);
+        BuildModel();
+        return p;
+    }
+
+    /// <summary>The transcript model: what it is, whether it's here, and download or remove.</summary>
+    private void BuildModel()
+    {
+        var info = WhisperModel.Info;
+        var p = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        p.Children.Add(Ui.Label("Transcripts for recording handoffs", 12, FontWeights.SemiBold));
+        string state = WhisperModel.IsDownloading ? "Downloading…"
+            : WhisperModel.IsInstalled ? $"The speech model is on this PC ({info.SizeLabel})."
+            : $"Needs a one-time {info.SizeLabel} speech model download from Hugging Face. Recordings and your voice stay on this PC.";
+        p.Children.Add(Hint(state));
+        var row = Ui.Row();
+        if (WhisperModel.IsInstalled)
+            row.Children.Add(Ui.Button("Remove model", () =>
+            {
+                WhisperModel.Remove();
+                _s.DeclinedTranscriptModel = true;
+            }, "Delete the speech model; handoffs then have key frames only"));
+        else
+            row.Children.Add(Ui.Button("Download model", async () =>
+            {
+                var download = WhisperModel.EnsureAsync(this, userAsked: true);
+                BuildModel();
+                await download;
+            },
+                                       "Download the speech model for transcripts", enabled: !WhisperModel.IsDownloading));
+        p.Children.Add(row);
+        _model.Content = p;
+    }
+
     private UIElement AfterCapture()
     {
         var p = new StackPanel();
@@ -332,7 +402,9 @@ internal sealed class SettingsWindow : Window
         [
             ("Capture area or window", "Ctrl+Shift+1"), ("Capture window", "Ctrl+Shift+2"),
             ("Capture full screen (display under the mouse)", "Ctrl+Shift+3"), ("Capture all screens", "Ctrl+Shift+4"),
-            ("Scrolling capture (press again to finish)", "Ctrl+Shift+5"), ("Open library", "Ctrl+Shift+L"),
+            ("Scrolling capture (press again to finish)", "Ctrl+Shift+5"),
+            ("Record area or window (press again to stop)", "Ctrl+Shift+6"), ("Record full screen (press again to stop)", "Ctrl+Shift+7"),
+            ("Open library", "Ctrl+Shift+L"),
         ];
         for (int i = 0; i < rows.Length; i++)
         {

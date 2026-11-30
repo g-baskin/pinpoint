@@ -21,6 +21,8 @@ internal abstract record SelectionResult
 /// <summary>
 /// Full-screen overlay over a frozen screenshot of one display. Drag = region; click = window or panel; edge, F or Enter = whole display;
 /// A = all displays; S = scrolling capture of the next pick (when available); Esc or right-click = cancel.
+/// In recording mode the pick becomes the recorded area and scrolling / all-displays are hidden; a dragged area or clicked panel
+/// can then be resized or moved before Record or Enter.
 /// </summary>
 internal sealed class SelectionOverlay : System.Windows.Window
 {
@@ -30,7 +32,7 @@ internal sealed class SelectionOverlay : System.Windows.Window
     private bool _closed;
 
     public SelectionOverlay(MonitorInfo monitor, PixelImage frozen, IReadOnlyList<WindowInfo> windows, bool preferWindow,
-                            bool allowScrolling, bool scrolling, Action<SelectionResult> completion)
+                            bool allowScrolling, bool scrolling, Action<SelectionResult> completion, bool recording = false)
     {
         Monitor = monitor;
         _completion = completion;
@@ -45,7 +47,7 @@ internal sealed class SelectionOverlay : System.Windows.Window
         Top = monitor.Bounds.Y / monitor.Scale;
         Width = monitor.Bounds.Width / monitor.Scale;
         Height = monitor.Bounds.Height / monitor.Scale;
-        _view = new SelectionView(monitor, frozen, windows, preferWindow, allowScrolling, scrolling) { Finish = Finish };
+        _view = new SelectionView(monitor, frozen, windows, preferWindow, allowScrolling && !recording, scrolling, recording) { Finish = Finish };
         Content = _view;
         SourceInitialized += (_, _) => PlaceExactly();
         // Moving onto a display with another scale makes WPF resize the window; put it back over the whole display.
@@ -104,7 +106,7 @@ internal sealed class SelectionView : FrameworkElement
     private readonly PixelImage _frozen;
     private readonly BitmapSource _image;
     private readonly IReadOnlyList<WindowInfo> _windows;
-    private readonly bool _preferWindow, _allowScrolling;
+    private readonly bool _preferWindow, _allowScrolling, _recording;
     public Action<SelectionResult>? Finish { get; set; }
 
     /// <summary>Part = a panel, toolbar or dialog inside a window found by smart selection (level i of n; 0 is the whole window).</summary>
@@ -115,7 +117,7 @@ internal sealed class SelectionView : FrameworkElement
         public sealed record Screen : Hover;
     }
 
-    private enum ToolButton { FullScreen, AllScreens, Scrolling, Cancel }
+    private enum ToolButton { Record, FullScreen, AllScreens, Scrolling, Cancel }
 
     private PointD? _dragStart;       // pixels
     private RectD? _dragRect;         // pixels
@@ -128,6 +130,11 @@ internal sealed class SelectionView : FrameworkElement
     private int _levelOffset;                  // 0 = smallest part under the mouse; scrolling up steps out
     private RectD? _lastLeaf;
     private bool _scrollMode;
+    // Recording mode: the area being adjusted before recording starts (pixels), and what the current drag does to it.
+    private RectD? _adjusting;
+    private SelectionHandle? _dragHandle;
+    private (PointD From, RectD Original)? _dragMove;
+    private static readonly Brush HandleFill = Freeze(new SolidColorBrush(Colors.White));
 
     private static readonly Typeface LabelFace = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Medium, FontStretches.Normal);
     private static readonly Typeface ButtonFace = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
@@ -140,10 +147,11 @@ internal sealed class SelectionView : FrameworkElement
 
     private static T Freeze<T>(T f) where T : Freezable { f.Freeze(); return f; }
 
-    public SelectionView(MonitorInfo monitor, PixelImage frozen, IReadOnlyList<WindowInfo> windows, bool preferWindow, bool allowScrolling, bool scrolling)
+    public SelectionView(MonitorInfo monitor, PixelImage frozen, IReadOnlyList<WindowInfo> windows, bool preferWindow, bool allowScrolling, bool scrolling,
+                         bool recording = false)
     {
-        _monitor = monitor; _frozen = frozen; _windows = windows; _preferWindow = preferWindow;
-        _allowScrolling = allowScrolling; _scrollMode = scrolling && allowScrolling;
+        _monitor = monitor; _frozen = frozen; _windows = windows; _preferWindow = preferWindow; _recording = recording;
+        _allowScrolling = allowScrolling && !recording; _scrollMode = scrolling && _allowScrolling;
         _image = Bitmaps.ToBitmapSource(frozen);
         Focusable = true;
         Cursor = Cursors.Cross;
@@ -225,13 +233,48 @@ internal sealed class SelectionView : FrameworkElement
 
     private string Title(ToolButton b) => b switch
     {
+        ToolButton.Record => "Record  (Enter)",
         ToolButton.Scrolling => "Scrolling  (S)",
         ToolButton.FullScreen => "Full Screen  (F)",
         ToolButton.AllScreens => "All Screens  (A)",
         _ => "Cancel  (Esc / right-click)",
     };
 
-    private IEnumerable<ToolButton> Buttons => Enum.GetValues<ToolButton>().Where(b => b != ToolButton.Scrolling || _allowScrolling);
+    private IEnumerable<ToolButton> Buttons => _recording
+        ? (_adjusting is null ? [ToolButton.FullScreen, ToolButton.Cancel] : [ToolButton.Record, ToolButton.FullScreen, ToolButton.Cancel])
+        : Enum.GetValues<ToolButton>().Where(b => b != ToolButton.Record && (b != ToolButton.Scrolling || _allowScrolling));
+
+    // MARK: Adjusting (recording mode)
+
+    private double HandleTolerance => 8 / K;
+
+    private void SetAdjusting(RectD? r)
+    {
+        _adjusting = r is { } a && IsUsable(a) ? a : null;
+        _dragHandle = null;
+        _dragMove = null;
+        InvalidateVisual();
+    }
+
+    private static Cursor CursorFor(SelectionHandle h) => h switch
+    {
+        SelectionHandle.TopLeft or SelectionHandle.BottomRight => Cursors.SizeNWSE,
+        SelectionHandle.TopRight or SelectionHandle.BottomLeft => Cursors.SizeNESW,
+        SelectionHandle.Top or SelectionHandle.Bottom => Cursors.SizeNS,
+        _ => Cursors.SizeWE,
+    };
+
+    private Cursor AdjustCursor(PointD p, RectD a) =>
+        SelectionAdjust.HandleAt(p, a, HandleTolerance) is { } h ? CursorFor(h) : a.Contains(p) ? Cursors.SizeAll : Cursors.Cross;
+
+    private void DrawHandles(DrawingContext dc, RectD r)
+    {
+        foreach (var h in SelectionAdjust.AllHandles)
+        {
+            var c = SelectionAdjust.Point(h, r);
+            dc.DrawRectangle(HandleFill, new Pen(Accent, 1.5), new Rect(c.X * K - 4, c.Y * K - 4, 8, 8));
+        }
+    }
 
     private FormattedText Text(string s, Typeface face, double size) =>
         new(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, size, Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip);
@@ -264,7 +307,7 @@ internal sealed class SelectionView : FrameworkElement
     {
         var bounds = new Rect(0, 0, ActualWidth, ActualHeight);
         dc.DrawImage(_image, bounds);
-        RectD? candidate = _dragRect ?? (_hover is null ? null : RectOf(_hover));
+        RectD? candidate = _dragRect ?? _adjusting ?? (_hover is null ? null : RectOf(_hover));
         RectD? sel = candidate is { } c && IsUsable(c) ? c : null;
         Geometry dim = new RectangleGeometry(bounds);
         if (sel is { } s0) dim = new CombinedGeometry(GeometryCombineMode.Exclude, dim, new RectangleGeometry(ToDip(s0)));
@@ -278,26 +321,33 @@ internal sealed class SelectionView : FrameworkElement
             var border = whole ? new Rect(d.X + 2, d.Y + 2, Math.Max(0, d.Width - 4), Math.Max(0, d.Height - 4)) : new Rect(d.X - 1, d.Y - 1, d.Width + 2, d.Height + 2);
             dc.DrawRectangle(null, new Pen(Accent, whole ? 4 : 2), border);
             var label = $"{(int)s.Width} × {(int)s.Height}";
-            if (_dragRect is null && _hover is { } h)
+            if (_dragRect is null && _adjusting is not null)
+                label += "   Drag the edges to resize or the middle to move · Enter to record · Esc to cancel";
+            else if (_dragRect is null && _hover is { } h)
             {
                 label = h switch
                 {
                     Hover.Win w => $"{w.Info.Owner}{(w.Info.Title.Length == 0 ? "" : " — " + w.Info.Title)}   {label}{(_preferWindow ? "" : "   Scroll down for panels")}",
                     Hover.Part p => $"Part of {p.Info.Owner} · {label} · level {p.Level} of {p.Levels}   Scroll up = bigger, down = smaller",
-                    _ => $"Whole screen · {screenInfo}   Click to capture",
+                    _ => $"Whole screen · {screenInfo}   Click to {(_recording ? "record" : "capture")}",
                 };
             }
             var at = whole ? new Point(ActualWidth / 2 - 160, ActualHeight / 2 - 14) : new Point(d.X, d.Y > 30 ? d.Y - 28 : d.Bottom + 6);
             DrawLabel(dc, label, at);
+            if (_adjusting is not null && _dragRect is null) DrawHandles(dc, s);
         }
         if (_dragStart is null)
         {
-            DrawLabel(dc, _scrollMode
+            DrawLabel(dc, _recording && _adjusting is not null
+                ? $"Adjust the area, then click Record or press Enter · Drag outside it to start over · Esc or right-click to cancel     {screenInfo}"
+                : _recording
+                ? $"Record: drag an area · Click a window to record it · Edge = whole screen · Esc or right-click to cancel     {screenInfo}"
+                : _scrollMode
                 ? "Scrolling capture: click the part that scrolls (such as a sidebar) or drag an area, then scroll down slowly from the top · S to turn off"
                 : $"Drag an area · Click a panel or window (scroll for bigger/smaller) · Edge = whole screen · Right-click to cancel     {screenInfo}",
                 new Point(ActualWidth / 2 - 420, 14));
             DrawToolbar(dc);
-            if (_hoverButton is null && IsKeyboardFocusWithin && _mouse.X >= 0)
+            if (_hoverButton is null && _adjusting is null && IsKeyboardFocusWithin && _mouse.X >= 0)
             {
                 double mx = _mouse.X * K, my = _mouse.Y * K;
                 dc.DrawLine(CrossPen, new Point(mx, 0), new Point(mx, ActualHeight));
@@ -310,7 +360,7 @@ internal sealed class SelectionView : FrameworkElement
     {
         foreach (var (b, r) in ToolbarRects())
         {
-            bool hot = _hoverButton == b || (b == ToolButton.Scrolling && _scrollMode);
+            bool hot = _hoverButton == b || (b == ToolButton.Scrolling && _scrollMode) || b == ToolButton.Record;
             dc.DrawRoundedRectangle(hot ? Accent : ButtonBg, ButtonEdge, r, 9, 9);
             var t = Text(Title(b), ButtonFace, 13);
             dc.DrawText(t, new Point(r.X + (r.Width - t.Width) / 2, r.Y + (r.Height - t.Height) / 2));
@@ -340,6 +390,7 @@ internal sealed class SelectionView : FrameworkElement
     {
         switch (b)
         {
+            case ToolButton.Record: if (_adjusting is { } a) Pick(a); break;
             case ToolButton.FullScreen: Pick(FullPixels); break;
             case ToolButton.AllScreens: Finish?.Invoke(new SelectionResult.AllScreens()); break;
             case ToolButton.Scrolling: ToggleScrollMode(); break;
@@ -368,6 +419,20 @@ internal sealed class SelectionView : FrameworkElement
     {
         var dip = e.GetPosition(this);
         _mouse = ToPixels(dip);
+        if (_adjusting is { } a && e.LeftButton == MouseButtonState.Pressed && (_dragHandle is not null || _dragMove is not null))
+        {
+            if (_dragHandle is { } h) _adjusting = SelectionAdjust.Resize(a, h, _mouse, FullPixels, SelectionAdjust.MinSide / K);
+            else if (_dragMove is { } m) _adjusting = SelectionAdjust.Move(m.Original, _mouse.X - m.From.X, _mouse.Y - m.From.Y, FullPixels);
+            InvalidateVisual();
+            return;
+        }
+        if (_adjusting is { } adj && _dragStart is null)
+        {
+            _hoverButton = ButtonAt(dip);
+            Cursor = _hoverButton is null ? AdjustCursor(_mouse, adj) : Cursors.Hand;
+            InvalidateVisual();
+            return;
+        }
         if (_dragStart is { } s && e.LeftButton == MouseButtonState.Pressed)
         {
             var r = RectD.FromPoints(s, _mouse);
@@ -395,6 +460,14 @@ internal sealed class SelectionView : FrameworkElement
         var dip = e.GetPosition(this);
         if (ButtonAt(dip) is { } b) { _pressedButton = true; Perform(b); return; }
         _pressedButton = false;
+        if (_adjusting is { } a)
+        {
+            var p = ToPixels(dip);
+            if (SelectionAdjust.HandleAt(p, a, HandleTolerance) is { } h) { _dragHandle = h; CaptureMouse(); return; }
+            if (a.Contains(p)) { _dragMove = (p, a); CaptureMouse(); return; }
+            // Outside the area: start over with a new drag.
+            SetAdjusting(null);
+        }
         _dragStart = ToPixels(dip);
         _dragRect = null;
         CaptureMouse();
@@ -412,12 +485,25 @@ internal sealed class SelectionView : FrameworkElement
     {
         ReleaseMouseCapture();
         if (_pressedButton) { _pressedButton = false; return; }
+        if (_dragHandle is not null || _dragMove is not null)
+        {
+            _dragHandle = null;
+            _dragMove = null;
+            if (_adjusting is { } adj) Cursor = AdjustCursor(ToPixels(e.GetPosition(this)), adj);
+            return;
+        }
         if (_dragStart is null) return;
         _dragStart = null;
-        if (_dragRect is { } r && IsUsable(r) && r.Width >= 4 && r.Height >= 4) { Pick(r); return; }
+        if (_dragRect is { } r && IsUsable(r) && r.Width >= 4 && r.Height >= 4)
+        {
+            _dragRect = null;
+            if (_recording) SetAdjusting(r.Integral.Intersect(FullPixels)); else Pick(r);
+            return;
+        }
         switch (HoverAt(ToPixels(e.GetPosition(this))))
         {
             case Hover.Win w: Pick(w.Rect, w.Info); break;
+            case Hover.Part p when _recording: SetAdjusting(p.Rect); break;
             case Hover.Part p: Pick(p.Rect); break;
             default: Pick(FullPixels); break;
         }
@@ -425,6 +511,7 @@ internal sealed class SelectionView : FrameworkElement
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
+        if (_adjusting is not null) return;
         int steps = e.Delta / 120;
         if (steps == 0) steps = Math.Sign(e.Delta);
         StepLevel(steps);
@@ -432,12 +519,13 @@ internal sealed class SelectionView : FrameworkElement
 
     public void OnKey(KeyEventArgs e)
     {
+        if (_adjusting is { } a && e.Key == Key.Enter) { e.Handled = true; Pick(a); return; }
         switch (e.Key)
         {
             case Key.Escape: Finish?.Invoke(new SelectionResult.Cancelled()); break;
             case Key.Enter or Key.F: Pick(FullPixels); break;
-            case Key.A: Finish?.Invoke(new SelectionResult.AllScreens()); break;
-            case Key.S: ToggleScrollMode(); break;
+            case Key.A when !_recording: Finish?.Invoke(new SelectionResult.AllScreens()); break;
+            case Key.S when !_recording: ToggleScrollMode(); break;
             case Key.Up: StepLevel(1); break;
             case Key.Down: StepLevel(-1); break;
             default: return;

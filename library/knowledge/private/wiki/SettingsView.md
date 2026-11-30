@@ -78,7 +78,12 @@ Private: `chatGPTModelRow`, `chatGPTRow`, `func loadAutoPicks(refresh: Bool) asy
 
 ## Windows
 
-`SettingsWindow` in `windows/src/Pinpoint.App/SettingsWindow.cs:11-358`.
+`SettingsWindow` in `windows/src/Pinpoint.App/SettingsWindow.cs:11-430`.
+
+- Capturing group: "Delay before capture" (the `CaptureDelay` options) with a hint that recordings count down after the area is picked, and "Show the pointer in screenshots" (`SettingsWindow.cs:293-303`).
+- Recording group: "Show the pointer in recordings", "Record system audio" and "Record the microphone", which follows changes made from the tray menu while the window is open (`SettingsWindow.cs:38-50`, `:305-316`).
+- Below them, "Transcripts for recording handoffs" shows whether the speech model is on this PC, with Download model ([[WhisperModel]] `EnsureAsync(this, userAsked: true)`) or Remove model, which also sets `DeclinedTranscriptModel` so Pinpoint doesn't ask again after the next recording. It rebuilds on `WhisperModel.Changed` (`SettingsWindow.cs:318-345`).
+- The shortcuts list adds Ctrl+Shift+6 and Ctrl+Shift+7, each "press again to stop".
 
 ## Related
 

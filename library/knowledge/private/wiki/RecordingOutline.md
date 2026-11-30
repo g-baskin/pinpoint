@@ -73,7 +73,13 @@ Private helpers in the same file: `OutlineView` draws the red border (`Recording
 
 ## Windows
 
-No Windows counterpart; the Windows app has no screen recording.
+`RecordingOutline` in `windows/src/Pinpoint.App/RecordingOutline.cs:16-140`, created by [[RecordingController]]. Same look and placement rules, built from two WPF windows:
+
+- The frame is a transparent, topmost window with a 3 DIP red border, not in the taskbar and click-through. `Native.MakeOverlay` sets no-activate and tool-window styles and `WDA_EXCLUDEFROMCAPTURE`, so recordings and screenshots leave it out (`RecordingOutline.cs:35-42`; `windows/src/Pinpoint.App/Native.cs:107-113`).
+- The controls window holds a red dot, the elapsed time ("Elapsed recording time") and a Stop button ("Stop Recording", tooltip "Stop recording") on a dark rounded panel. It uses the same overlay styles without click-through, and the button isn't focusable, so a click stops the recording without activating Pinpoint (`RecordingOutline.cs:44-79`).
+- `Place` draws the frame just outside the recorded rect, clipped to the monitor for area and screen targets, and puts the controls at `RecordingGeometry.ControlOrigin` in the monitor's work area, scaled by the window's DPI. It reruns on DPI changes (`RecordingOutline.cs:109-129`).
+- A 0.5 s timer sets the time with `RecordingHandoff.Timestamp`. A window target is polled every 0.2 s: the frame hides when the window is hidden or minimised and moves when its frame changes (`RecordingOutline.cs:84-107`).
+- `Close` stops both timers and closes both windows once (`RecordingOutline.cs:131-139`).
 
 ## Related
 

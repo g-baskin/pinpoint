@@ -51,6 +51,36 @@ internal static class ScreenCapture
 
     public static PixelImage CaptureMonitor(MonitorInfo m) => CaptureRect(m.Bounds);
 
+    /// <summary>A display as a screenshot: with the pointer when that setting is on (falling back to GDI if that fails).</summary>
+    public static PixelImage Screenshot(MonitorInfo m)
+    {
+        if (!AppSettings.Shared.ShowPointerInScreenshots) return CaptureMonitor(m);
+        try { return PointerShot.Capture(m); }
+        catch (Exception e)
+        {
+            PinpointLog.Capture.Error($"screenshot with pointer failed, using GDI: {e.Message}");
+            return CaptureMonitor(m);
+        }
+    }
+
+    /// <summary>Every display in one screenshot, honouring the pointer setting.</summary>
+    public static PixelImage ScreenshotAll()
+    {
+        if (!AppSettings.Shared.ShowPointerInScreenshots) return CaptureAll();
+        var vs = VirtualScreen.Integral;
+        var canvas = PixelImage.Solid((int)vs.Width, (int)vs.Height, 0, 0, 0);
+        foreach (var m in Monitors())
+        {
+            var shot = Screenshot(m);
+            int ox = (int)(m.Bounds.X - vs.X), oy = (int)(m.Bounds.Y - vs.Y);
+            int cols = Math.Min(shot.Width, canvas.Width - ox);
+            for (int y = 0; y < shot.Height && oy + y < canvas.Height; y++)
+                if (cols > 0 && ox >= 0 && oy + y >= 0)
+                    Array.Copy(shot.Rgba, y * shot.Width * 4, canvas.Rgba, ((oy + y) * canvas.Width + ox) * 4, cols * 4);
+        }
+        return canvas;
+    }
+
     /// <summary>Every display in one image, laid out as arranged in Windows Display settings; gaps stay black.</summary>
     public static PixelImage CaptureAll() => CaptureRect(VirtualScreen);
 

@@ -2,7 +2,7 @@
 
 > Category: Capture | Version: 1.0 | Date: November 2026 | Status: Active
 
-For contributors working on taking screenshots and screen recordings: how a capture request becomes an image through ScreenCaptureKit and the selection overlay, how scrolling capture stitches a long image, how the capture delay counts down, how a screen recording is started, stopped and saved, how a recording's on-device handoff for coding agents is built, how Screen Recording permission failures are handled, and what happens to the result afterwards.
+For contributors working on taking screenshots and screen recordings: how a capture request becomes an image through ScreenCaptureKit and the selection overlay, how scrolling capture stitches a long image, how the capture delay counts down, how a screen recording is started, stopped and saved, how a recording's on-device handoff for coding agents is built, how Screen Recording permission failures are handled, what happens to the result afterwards, and how the Windows app does the same with GDI, Windows.Graphics.Capture, Media Foundation and Whisper.
 
 **Related:**
 - [`../system/system-overview.md`](../system/system-overview.md)
@@ -199,7 +199,7 @@ Pressing any capture or record shortcut during a countdown cancels it and starts
 
 ## Screen recording
 
-Screen recording saves a video of an area, a window or a whole screen as an `.mp4` in the library. It needs macOS 15 or later because it uses `SCRecordingOutput`, which writes the file for Pinpoint; there is no frame-by-frame encoding in the app. The Windows app has no screen recording.
+Screen recording saves a video of an area, a window or a whole screen as an `.mp4` in the library. It needs macOS 15 or later because it uses `SCRecordingOutput`, which writes the file for Pinpoint; there is no frame-by-frame encoding in the app. The Windows app records too, but encodes every frame itself; see [Windows screen recording](#windows-screen-recording).
 
 ### Starting and stopping
 
@@ -436,7 +436,9 @@ Settings and their defaults live in `Sources/Pinpoint/AppSettings.swift`; see [`
 
 ## Windows
 
-The Windows app follows the same flow, with the same five screenshot modes, the same frozen-screen overlay and the same `finishCapture` steps, but it captures with GDI and needs no permission at all (`windows/src/Pinpoint.App/ScreenCapture.cs`). The flow lives in `AppController.Capture`, `OnSelection` and `Finish` (`windows/src/Pinpoint.App/AppController.cs:92-215`). It has no screen recording, no capture delay and no pointer setting.
+The Windows app follows the same flow, with the same seven modes, the same frozen-screen overlay, the same capture delay and the same `finishCapture` steps. Screenshots use GDI and need no permission (`windows/src/Pinpoint.App/ScreenCapture.cs`); recordings use Windows.Graphics.Capture and encode every frame in the app (see [Windows screen recording](#windows-screen-recording)). The flow lives in `AppController.Capture`, `OnSelection` and `Finish` (`windows/src/Pinpoint.App/AppController.cs:156-320`), and the recording side in `StartRecording` and `RecordingImported` (`AppController.cs:324-337`).
+
+`Capture` checks the same things in the same order as on macOS: a running countdown is cancelled and nothing starts; a record shortcut stops a running recording and is ignored while the recorder is counting down, starting or finishing; a scrolling session takes its own shortcut as Done; a capture already in progress wins (`AppController.cs:159-168`). Ctrl+Shift+7 (`RecordScreen`) then hands the display under the mouse straight to the recorder. Every other mode runs the capture delay for screenshots before it freezes or grabs the screen.
 
 ### Taking the picture
 
@@ -448,6 +450,9 @@ The app is per-monitor DPI aware (`app.manifest`), so every rectangle in `Screen
 | `captureAllScreens` draws each display into one bitmap | `CaptureAll`: one `BitBlt` of the whole virtual screen, laid out as in Windows display settings; gaps between displays stay black |
 | `captureWindow` with a desktop-independent filter | `CaptureWindow`: `PrintWindow` with `PW_RENDERFULLCONTENT`, cropped from the window rect (which includes an invisible resize border) to the visible frame. It returns nothing if the result is all black, which some GPU-drawn apps produce, and the caller then crops the frozen screen instead |
 | `visibleWindows` from `CGWindowListCopyWindowInfo` | `VisibleWindows`: `EnumWindows`, front to back, skipping hidden, minimised, tool, cloaked, untitled and Pinpoint's own windows and anything 40 pixels or smaller; the frame comes from DWM's extended frame bounds |
+| The pointer is drawn when "Show the pointer in screenshots" is on | `Screenshot` and `ScreenshotAll` (`ScreenCapture.cs:55-81`): with the setting off they are `CaptureMonitor` and `CaptureAll`. With it on, each display comes from `PointerShot.Capture` (`ScreenRecorder.cs:756-804`), which takes one Windows.Graphics.Capture frame with the cursor in it, since GDI leaves the pointer out. If that fails or no frame arrives within 2 seconds, the error is logged and that display falls back to GDI |
+
+The setting is `showPointerInScreenshots` (default off) on Windows; the macOS key is `showPointerInCaptures`. The screen and all-screens modes and the frozen picker for screenshots go through `Screenshot`; the frozen picker for a recording always uses plain GDI, because the pointer would only get in the way there.
 
 The source app name for a capture is the foreground window's process description, or its process name (`ForegroundAppName`). Screen captures run on a background task so the UI stays responsive.
 
@@ -455,13 +460,175 @@ The source app name for a capture is the foreground window's process description
 
 `SelectionOverlay` (`windows/src/Pinpoint.App/SelectionOverlay.cs`) is a borderless, topmost WPF window per display, placed with `SetWindowPos` in physical pixels and placed again if Windows changes its DPI. The one under the mouse gets keyboard focus. Input, results (`SelectionResult.Region`, `Window`, `AllScreens`, `Scrolling`, `Cancelled`), smart selection with `UIRegionDetector` (cached per window handle) and title cleaning (`SafeLabel`) match the macOS overlay. For "All screens" picked from the overlay, the app waits 120 ms so the overlays are gone before grabbing the live screens.
 
+With `recording: true` (Ctrl+Shift+6) the overlay is the same picker for what to record as on macOS: the hints say "Record:", All Screens and Scrolling are hidden, and a dragged area or clicked panel enters an adjust state with eight square handles and a highlighted Record (Enter) button. Dragging a handle resizes, dragging inside moves and dragging outside starts over; Enter or Record records the adjusted area, and Enter or F without an area records the whole screen. The geometry is the shared `SelectionAdjust` (`windows/src/Pinpoint.Core/Recording.cs:83-145`, a port of the Swift type with the same 8-point handle tolerance and 16-point minimum side), so the core tests cover it. `OnSelection` turns a pick into a `RecordTarget` (`windows/src/Pinpoint.App/ScreenRecorder.cs:19-32`): a region covering the whole frozen screen becomes `Screen`, any other region becomes `Area` (in pixels relative to its monitor) and a clicked window becomes `Window`, with that window's owner as the source app (`AppController.cs:210-226`).
+
 ### Scrolling capture
 
 `ScrollCaptureSession` (`windows/src/Pinpoint.App/ScrollCaptureSession.cs`) works like the macOS session and uses the same shared `ScrollStitcher` from the core (`windows/src/Pinpoint.Core/ScrollStitcher.cs`). It grabs the area with `CaptureRect` about every 80 ms, keeps its dashed outline and control panel out of the frames with `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`, makes the outline click-through and the panel non-activating, and hands focus back to the window that was in front with `SetForegroundWindow`. The scrollbar margin is 20 pixels times the display's scale. Ctrl+Shift+5 or Done finishes; other capture shortcuts wait until the session ends.
 
+### Capture delay
+
+"Delay before capture" in Settings → Capturing and the Capture Delay submenu in the tray menu pick None, 3, 5 or 10 seconds (`AppSettings.CaptureDelay`, normalised by the shared `CaptureDelay` in `Recording.cs:69-77`). `Countdown` (`windows/src/Pinpoint.App/Countdown.cs`) is a small topmost window with the seconds left and "Esc or click to cancel"; it is excluded from capture with `WDA_EXCLUDEFROMCAPTURE`, so it never appears in a recording or a screenshot. Screenshots count down before the screen is frozen or grabbed, on the display under the mouse; recordings count down after the target is picked, on the recorded display (`RecordingController.Record`). Any capture or record shortcut during a countdown cancels it, and so does quitting.
+
+---
+
+## Windows screen recording
+
+Windows has no counterpart to `SCRecordingOutput`, so the Windows app builds the video itself: Windows.Graphics.Capture delivers GPU frames, the GPU's video processor crops, scales and converts them, and Media Foundation encodes H.264 and AAC into an `.mp4`. The user-facing behaviour copies macOS: the same shortcuts, adjustable area, red outline with Stop and elapsed time, microphone default, save-what-you-can on failure, library badge and handoff. It needs Windows 10 version 2004 or later (`GraphicsCaptureSession.IsSupported`). The recording code was read from source; it was not run for this guide.
+
+### Starting and stopping
+
+Ctrl+Shift+6 (Record Area or Window) opens the frozen picker in recording mode; Ctrl+Shift+7 (Record Full Screen) records the display under the mouse. Both are also tray menu items, next to a Record Microphone item whose check mark mirrors `AppSettings.RecordMicrophone`. While a recording runs, the tray icon turns into a red dot, its tooltip reads "Pinpoint is recording m:ss" (updated every second) and a bold Stop Recording item appears at the top of the tray menu; while saving it reads "Saving Recording…" and is disabled (`AppController.UpdateRecordingUI`, `AppController.cs:349-378`). Stop Recording, the Stop button beside the recording or either record shortcut again stops it. Screenshot shortcuts keep working.
+
+```mermaid
+sequenceDiagram
+    actor user as User
+    participant controller as AppController
+    participant overlay as SelectionOverlay
+    participant rc as RecordingController
+    participant countdown as Countdown
+    participant recorder as ScreenRecorder
+    participant outline as RecordingOutline
+
+    user->>controller: Ctrl+Shift+6 or Ctrl+Shift+7
+    alt recorder is Recording
+        controller->>rc: Stop
+    else recorder busy
+        controller-->>user: ignored
+    end
+    opt Ctrl+Shift+6
+        controller->>overlay: freeze displays with GDI, recording mode
+        user->>overlay: pick, adjust, Record or Enter
+        overlay->>controller: Region or Window
+    end
+    controller->>rc: Record(target, app, delay)
+    opt delay above zero
+        rc->>countdown: Run(delay, recorded display)
+        countdown-->>rc: false when cancelled, back to Idle
+    end
+    rc->>recorder: new ScreenRecorder(target, options, temp path)
+    rc->>recorder: Start on a background thread (Task.Run)
+    recorder-->>rc: started, or an exception
+    rc->>outline: new RecordingOutline(target, startedAt, Stop)
+    opt microphone note
+        rc-->>user: tray notice
+    end
+```
+
+### RecordingController
+
+`RecordingController` (`windows/src/Pinpoint.App/RecordingController.cs`) is the only owner of recording state and runs on the UI thread. Its states are `Idle`, `Countdown`, `Starting`, `Recording` and `Finishing`, the same as the macOS controller's state diagram above, and its `Changed` event redraws the tray icon and menu. `Record` (`RecordingController.cs:37-80`) runs only from `Idle`; after the optional countdown it reads the pointer, system audio and microphone settings into `RecordingOptions`, picks a temporary file `pinpoint-<guid>\<RecordingGeometry.FileName>` in the temp folder, and awaits `ScreenRecorder.Start` on a thread-pool thread, which is a multithreaded (MTA) apartment as the WinRT and Media Foundation objects expect. A failed start disposes the recorder, removes the temporary folder and shows "Couldn't start recording" with the reason. A recorder error that arrives while still starting is held and finishes the recording as failed as soon as it has started.
+
+### Inside ScreenRecorder
+
+`ScreenRecorder` (`windows/src/Pinpoint.App/ScreenRecorder.cs:41-312`) owns one recording. The file also holds the classes it is built from: `Gpu`, `VideoScaler`, `Mp4Writer`, `AudioInput`, `CaptureInterop` and `PointerShot`.
+
+```mermaid
+flowchart TD
+    start[ScreenRecorder.Start] --> gpu["Gpu: hardware D3D11 device with video support, multithread protected"]
+    gpu --> wrap["CaptureInterop.WrapDevice: WinRT IDirect3DDevice via CreateDirect3D11DeviceFromDXGIDevice"]
+    wrap --> item["CaptureInterop.ForMonitor or ForWindow: GraphicsCaptureItem for the HMONITOR or HWND"]
+    item --> size["RecordingGeometry.CappedPixelSize of the source rect"]
+    size --> writer["Mp4Writer: sink writer, H.264 Main plus optional AAC"]
+    writer --> pool["Direct3D11CaptureFramePool.CreateFreeThreaded, cursor from the pointer setting"]
+    pool --> frame[FrameArrived on a capture thread]
+    frame --> resized{content size changed?}
+    resized -->|yes| recreate[recreate the pool, drop this frame]
+    resized -->|no| scaler["VideoScaler.Convert: crop, scale, letterbox with FitRect, BGRA to NV12 in a fresh texture"]
+    scaler --> latest[keep as the latest frame]
+    latest --> due{at least 1/30 s since the last written frame?}
+    due -->|yes| writeVideo[Mp4Writer.WriteVideo]
+    due -->|no| idle["idle timer every 100 ms writes it when due, and repeats it after 1 s without frames"]
+    idle --> writeVideo
+    writeVideo --> gpuPath{GPU path set up?}
+    gpuPath -->|yes| dxgi[DXGI surface buffer to the hardware encoder]
+    gpuPath -->|no| memory[copy NV12 to system memory]
+```
+
+**Video.** `Gpu` (`ScreenRecorder.cs:394-426`) creates a hardware Direct3D 11 device with BGRA and video support and turns on multithread protection, because Media Foundation uses the device from its own threads; a PC without Direct3D 11 video support gets "This PC's graphics driver can't record video". The same device feeds Windows.Graphics.Capture (through the WinRT wrapper), the video processor and the encoder, so frames stay on the GPU. The output size is the source rectangle (the picked area clipped to the display, or the whole monitor or window) through `RecordingGeometry.CappedPixelSize` (`windows/src/Pinpoint.Core/Recording.cs:22`), which caps the long edge at 1920 pixels and rounds each side to an even number, as on macOS. `VideoScaler` (`ScreenRecorder.cs:429-494`) uses the D3D11 video processor to crop the source rectangle, scale it into the rectangle `RecordingGeometry.FitRect` gives (letterboxed on black when the aspect ratio differs, which happens when a recorded window is resized mid-recording) and convert BGRA to NV12, writing a new texture every frame because the encoder may still be reading the previous one.
+
+**Encoding.** `Mp4Writer` (`ScreenRecorder.cs:500-689`) opens a Media Foundation sink writer for an MPEG-4 container with hardware transforms allowed and a DXGI device manager for the shared device, so a hardware H.264 encoder can take the NV12 textures directly. The video is H.264 Main profile at 30 frames per second with a bitrate of width × height × 3, kept between 2 and 12 Mbit/s. If the GPU path cannot be set up, it logs the reason, deletes the partial file and opens the writer again without the device manager; each frame is then copied from the GPU into system memory for a software encoder. Frames are written at most 30 a second, timestamped from one `Stopwatch` clock. A still screen sends no frames, so an idle timer repeats the last frame once a second to keep seeking smooth, and stopping writes the last frame once more up to the moment Stop was pressed.
+
+**Audio.** With "Record system audio" (default on) `AudioInput` wraps an NAudio `WasapiLoopbackCapture`; with "Record the microphone" (default on) it wraps a `WasapiCapture` of the default microphone (`ScreenRecorder.cs:315-391`). Each input converts its buffers to stereo float, resamples them to 48 kHz with `LinearResampler` and writes them into the shared `AudioMixer` (`windows/src/Pinpoint.Core/AudioMix.cs`) at the position the recording's clock gives. Because both sources are placed by that one clock, a loopback source that goes quiet (Windows sends nothing while no sound plays) leaves silence instead of pulling later sound earlier; a source more than 50 ms behind jumps ahead and one more than 200 ms ahead has the chunk dropped. A pump thread reads the mix every 20 ms, 250 ms behind the clock so every input's latest chunk has arrived, converts it to 16-bit PCM and hands it to the writer as 48 kHz stereo AAC at 192 kbit/s. The mixer, resampler and sample conversion are pure core code covered by `windows/tests/Pinpoint.Core.Tests/RecordingTests.cs`.
+
+**When the microphone is blocked.** If the microphone can't be opened or started, which is what happens when Windows privacy settings block desktop apps from it, the recording carries on without it and `MicrophoneNote` is set. Once recording, the controller shows it as a tray notice: "Recording without the microphone: Windows didn't let Pinpoint use it, or there isn't one. Check Settings → Privacy & security → Microphone, and that desktop apps may use it." A failed system audio input is only logged.
+
+**Failures.** A capture item that closes (the recorded window closed or the display disconnected) or any exception on a capture, timer or audio thread is reported once through `Failed`, which the controller turns into a `Failed` finish.
+
+### On screen while recording
+
+`RecordingOutline` (`windows/src/Pinpoint.App/RecordingOutline.cs`) shows two topmost, non-activating windows, both excluded from capture with `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` through `Native.MakeOverlay`, so neither appears in the recording or in screenshots. The frame is a click-through red border 3 DIPs thick drawn just outside the recorded rectangle and kept on the display for area and screen recordings. The controls are a dark rounded panel with a red dot, the elapsed time (`RecordingHandoff.Timestamp`, refreshed every 0.5 seconds) and a Stop button that calls `RecordingController.Stop`; the time and the button have UI Automation names. `RecordingGeometry.ControlOrigin` places the controls against the work area of the recorded display, below the recording if they fit, else above, else inside its bottom edge. For a window recording the outline checks the window every 200 ms, moves with it and hides while it is hidden or minimised.
+
+### One way to finish
+
+Every end goes through `RecordingController.End`, which starts `Finish` with a reason of `User`, `Failed` or `Quit` only from `Recording`, and otherwise hands back the save already in progress, so a caller such as quitting can wait for it (`RecordingController.cs:89-96`, `125-168`).
+
+1. It moves to `Finishing` and closes the outline.
+2. It disposes the recorder on a background thread. `Stop` ends the capture session, stops the audio inputs and the pump, writes the remaining audio and the final frame, and finalises the file; `Dispose` then releases the writer and the GPU, so the file is closed and can be moved.
+3. `VideoFile.Probe` (`windows/src/Pinpoint.App/VideoFile.cs:97-111`) opens the file with a Media Foundation source reader: it is playable when it has a video stream with a duration above zero, and the poster is the frame at 0 seconds (or 0.5 seconds).
+4. For a playable file it calls `LibraryStore.CreateRecording` with the provisional name "<app or Screen> recording <date and time>".
+5. If the file isn't playable, or the library rejects it, `Rescue` moves a non-empty video out of the temporary folder into `Videos\Pinpoint\` (adding a GUID to the name if one is already there), because unreadable here doesn't always mean worthless.
+6. It resets to `Idle` and removes the temporary folder before showing any message, then hands the new capture to `RecordingImported`.
+
+| Reason | Playable and saved | Not playable, or the save failed |
+|---|---|---|
+| `User` | Saved | "Recording failed" (or "Couldn't save the recording to the library"), saying where the video was kept or that nothing was saved |
+| `Failed` | Saved, then the notice "Recording stopped early: … Saved what was recorded." | "Recording stopped" with the reason and where the video was kept, or that nothing was saved |
+| `Quit` | Saved, no message | Rescued if possible and logged only |
+
+**Quitting.** The tray's Quit Pinpoint calls `AppController.Quit`. If the controller is counting down it cancels the countdown; if it holds a recording (`Starting`, `Recording` or `Finishing`) it calls `StopForQuit`, which waits for the whole save, however long moving a large file takes, and only then shuts the app down. From `Starting` it waits for the start to complete, then saves and quits.
+
+**Signing out.** When Windows signs out or shuts down, `Program` handles `SessionEnding` by saving the open editor and calling `RecordingController.SaveForSessionEnd`, which cannot wait: it finishes the file, probes it and adds it to the library on the calling thread, rescuing it to `Videos\Pinpoint\` if that fails, with no dialogs and no handoff (the handoff is built the first time Copy for AI agent or Export Handoff Folder… is used). Temporary `pinpoint-<guid>` folders left behind by a recording that never finished are deleted at the next launch once they are a day old (`RecordingController.CleanUpOldTempFolders`, started from `AppController.Start`).
+
+### After a recording
+
+`RecordingImported` (`AppController.cs:329-337`) raises `LibraryChanged`, opens the video in the default video player if "open editor after capture" is on (otherwise it shows a "Recording saved" tray notice), runs `PostProcess` on the poster and starts the handoff build. For a recording, `PostProcess` names it "Recording: <name>" when the poster's OCR finds a name, keeps the provisional name when it doesn't, and lets an AI name replace either, as on macOS. Nothing goes on the clipboard and auto-redact does not run. How the capture folder is written and how the library shows recordings is in [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md).
+
+### Handoff for coding agents on Windows
+
+`RecordingHandoffBuilder` (`windows/src/Pinpoint.App/RecordingHandoffBuilder.cs`) builds the same `handoff/` folder as macOS, with the shared rules in `windows/src/Pinpoint.Core/RecordingHandoff.cs` (a port of the Swift type: same line breaking, key-frame picking, 1568-pixel frames, file names and markdown). The difference is speech recognition: Windows has no on-device recognizer Pinpoint can point at a file, so it transcribes with Whisper through Whisper.net, using a model it downloads once, with the user's consent.
+
+```mermaid
+flowchart TD
+    imported[RecordingImported] --> build["RecordingHandoffBuilder.Build (one task per capture)"]
+    build --> readAudio["VideoFile.ReadSpeechAudio: first audio stream, 16 kHz mono"]
+    readAudio --> hasAudio{audio stream?}
+    hasAudio -->|no| noteNoAudio[note: no audio]
+    hasAudio -->|silent| noWords[no words, no note]
+    hasAudio -->|yes| normalize[AudioMath.Normalize]
+    normalize --> ensure["WhisperModel.EnsureAsync on the UI thread"]
+    ensure --> installed{model installed?}
+    installed -->|yes| transcribe["Whisper.net, language auto"]
+    installed -->|"no, never declined"| ask[ask once to download]
+    installed -->|no, declined before| noteDeclined[note: model not downloaded]
+    ask -->|yes| download["ModelDownload: pinned revision, size and SHA-256 checked"]
+    ask -->|no| noteDeclined
+    download -->|ok| transcribe
+    download -->|failed or cancelled| noteFailed[note: download failed]
+    transcribe --> segments[RecordingHandoff.Segments]
+    noteNoAudio --> segments
+    noWords --> segments
+    noteDeclined --> segments
+    noteFailed --> segments
+    segments --> sample["VideoFile.Sample about once a second at 64 px"]
+    sample --> pick[RecordingHandoff.PickKeyFrames]
+    pick --> grab["VideoFile.FrameAt, JPEG, long edge 1568"]
+    grab --> write["transcript.json, handoff.json, handoff.md in handoff.tmp-guid"]
+    write --> swap["replace handoff/ with the staging folder"]
+    swap --> notify[AppController.RaiseLibraryChanged]
+```
+
+**Audio.** `VideoFile.ReadSpeechAudio` (`VideoFile.cs:197`) reads the file's first audio stream (system audio and the microphone are already mixed into one track) and resamples it to 16 kHz mono, the rate Whisper expects. Audio whose peak is near zero is treated as nothing said, with no note, because Whisper tends to invent words for silence. Otherwise `AudioMath.Normalize` raises a quiet recording's peak to about -1 dB, at most 30 times louder.
+
+**The model.** `WhisperModel.EnsureAsync` (`windows/src/Pinpoint.App/WhisperModel.cs:33-58`) returns at once when `ggml-base.bin` is in `%LOCALAPPDATA%\Pinpoint\Models\` with the expected size. Otherwise, after a recording, it asks "Add transcripts to recordings?", explaining the one-time 148 MB download from Hugging Face and that recordings and voice stay on the PC. A "no" is remembered in `declinedTranscriptModel` and not asked again after later recordings; Settings → Recording has Download model and Remove model buttons for changing that. `ModelDownload.DownloadAsync` (`windows/src/Pinpoint.Core/TranscriptModel.cs:53-93`) fetches the file over HTTPS from a URL pinned to one repository revision, refuses a redirect away from HTTPS, writes to `ggml-base.bin.part`, stops if more bytes arrive than expected, checks the exact size and the SHA-256 in `TranscriptModelInfo.Base`, and only then renames it into place; anything that doesn't match is deleted. A progress window with Cancel shows while it downloads.
+
+**Transcribing.** Before native code first loads the model in a run, `WhisperModel.VerifyOnce` checks its SHA-256 again, since a file of the same size could have been swapped; a mismatch fails the transcript and asks for the model to be removed and downloaded again in Settings. Whisper.net then runs the model on half the processor cores with automatic language detection. Segments marked as non-speech (a no-speech probability above 0.6, or text in brackets such as `[BLANK_AUDIO]`) are dropped, and each remaining segment becomes a timed `TranscriptWord` for `RecordingHandoff.Segments`. When there is no transcript, the handoff carries one of the `TranscriptNotes`: no audio, model not downloaded, model download failed, audio unreadable, or transcription failed.
+
+**Frames and files.** Key frames, the staging folder, the files written and the swap into `handoff/` follow the macOS rules described in [Handoff for coding agents](#handoff-for-coding-agents), with `VideoFile.Sample` and `VideoFile.FrameAt` reading frames through Media Foundation and `Bitmaps.EncodeJpeg` writing them. A failure is only logged. Copy for AI agent and Export Handoff Folder… are described in [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md).
+
 ### Permission
 
-There is no Screen Recording step on Windows. A capture that fails shows "Couldn't capture the screen" with the error message and is logged. There is no relaunch helper.
+There is no Screen Recording step on Windows. A screenshot that fails shows "Couldn't capture the screen" with the error message and is logged. There is no relaunch helper. The microphone is governed by Windows privacy settings; when it is blocked the recording continues without it and says so, as described above.
 
 ### After a capture
 

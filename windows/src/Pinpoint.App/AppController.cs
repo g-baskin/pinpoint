@@ -7,7 +7,7 @@ using Forms = System.Windows.Forms;
 
 namespace Pinpoint.App;
 
-internal enum CaptureMode { Area, Window, Screen, AllScreens, Scrolling }
+internal enum CaptureMode { Area, Window, Screen, AllScreens, Scrolling, RecordArea, RecordScreen }
 
 /// <summary>The tray app: shortcuts, the capture flow and background naming of new captures.</summary>
 internal sealed class AppController : IDisposable
@@ -26,6 +26,12 @@ internal sealed class AppController : IDisposable
     private MainWindow? _main;
     private SettingsWindow? _settings;
     private ScrollCaptureSession? _scrollSession;
+    private RecordingController? _recorder;
+    private Forms.ToolStripMenuItem? _stopItem, _micItem;
+    private Forms.ToolStripSeparator? _stopSeparator;
+    private readonly List<(int Seconds, Forms.ToolStripMenuItem Item)> _delayItems = [];
+    private System.Windows.Threading.DispatcherTimer? _recordingTimer;
+    private System.Drawing.Icon? _appIcon, _recordingIcon;
     public Workspace Workspace { get; }
 
     public AppController()
@@ -37,7 +43,20 @@ internal sealed class AppController : IDisposable
     public void Start()
     {
         using (var s = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/Pinpoint.ico"))?.Stream)
-            _tray.Icon = s is null ? System.Drawing.SystemIcons.Application : new System.Drawing.Icon(s);
+            _appIcon = s is null ? System.Drawing.SystemIcons.Application : new System.Drawing.Icon(s);
+        _tray.Icon = _appIcon;
+        _recorder = new RecordingController(Library, Application.Current.Dispatcher)
+        {
+            Imported = RecordingImported,
+            Notice = text => Notify("Recording", text),
+            Error = ShowError,
+        };
+        _recorder.Changed += UpdateRecordingUI;
+        _ = Task.Run(RecordingController.CleanUpOldTempFolders);
+        AppSettings.Shared.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(AppSettings.RecordMicrophone) or nameof(AppSettings.CaptureDelay) or null) UpdateMenuChecks();
+        };
         _tray.Text = "Pinpoint";
         _tray.ContextMenuStrip = BuildMenu();
         _tray.DoubleClick += (_, _) => ShowMain();
@@ -52,6 +71,8 @@ internal sealed class AppController : IDisposable
         Reg(3, Key.D3, "3", () => Capture(CaptureMode.Screen));
         Reg(5, Key.D4, "4", () => Capture(CaptureMode.AllScreens));
         Reg(6, Key.D5, "5", () => Capture(CaptureMode.Scrolling));
+        Reg(7, Key.D6, "6", () => Capture(CaptureMode.RecordArea));
+        Reg(8, Key.D7, "7", () => Capture(CaptureMode.RecordScreen));
         Reg(4, Key.L, "L", ShowLibrary);
         PinpointLog.App.Info($"launched; {Screens()} display(s); OCR available = {Vision.OcrAvailable}");
         if (failed.Count > 0)
@@ -65,17 +86,35 @@ internal sealed class AppController : IDisposable
     private Forms.ContextMenuStrip BuildMenu()
     {
         var menu = new Forms.ContextMenuStrip();
-        void Item(string title, string keys, Action a)
+        Forms.ToolStripMenuItem Item(string title, string keys, Action a)
         {
             var i = new Forms.ToolStripMenuItem(title) { ShortcutKeyDisplayString = keys };
             i.Click += (_, _) => a();
             menu.Items.Add(i);
+            return i;
         }
+        _stopItem = Item("Stop Recording", "Ctrl+Shift+6", () => { if (_recorder?.Current == RecordingController.State.Recording) _recorder.Stop(); });
+        _stopItem.Font = new System.Drawing.Font(_stopItem.Font, System.Drawing.FontStyle.Bold);
+        _stopSeparator = new Forms.ToolStripSeparator();
+        menu.Items.Add(_stopSeparator);
         Item("Capture Area or Window", "Ctrl+Shift+1", () => Capture(CaptureMode.Area));
         Item("Capture Window", "Ctrl+Shift+2", () => Capture(CaptureMode.Window));
         Item("Capture Full Screen", "Ctrl+Shift+3", () => Capture(CaptureMode.Screen));
         Item("Capture All Screens", "Ctrl+Shift+4", () => Capture(CaptureMode.AllScreens));
         Item("Scrolling Capture", "Ctrl+Shift+5", () => Capture(CaptureMode.Scrolling));
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        Item("Record Area or Window", "Ctrl+Shift+6", () => Capture(CaptureMode.RecordArea));
+        Item("Record Full Screen", "Ctrl+Shift+7", () => Capture(CaptureMode.RecordScreen));
+        _micItem = Item("Record Microphone", "", () => AppSettings.Shared.RecordMicrophone = !AppSettings.Shared.RecordMicrophone);
+        var delay = new Forms.ToolStripMenuItem("Capture Delay");
+        foreach (var seconds in CaptureDelay.Options)
+        {
+            var d = new Forms.ToolStripMenuItem(CaptureDelay.Label(seconds));
+            d.Click += (_, _) => AppSettings.Shared.CaptureDelay = seconds;
+            delay.DropDownItems.Add(d);
+            _delayItems.Add((seconds, d));
+        }
+        menu.Items.Add(delay);
         menu.Items.Add(new Forms.ToolStripSeparator());
         Item("Open Pinpoint", "", () => ShowMain());
         Item("Open Image…", "", OpenImage);
@@ -83,14 +122,47 @@ internal sealed class AppController : IDisposable
         Item("Settings…", "", ShowSettings);
         Item("Open Log Folder", "", () => OpenFolder(AppPaths.LogsDir));
         menu.Items.Add(new Forms.ToolStripSeparator());
-        Item("Quit Pinpoint", "", () => Application.Current.Shutdown());
+        Item("Quit Pinpoint", "", Quit);
+        UpdateMenuChecks();
+        _stopItem.Visible = _stopSeparator.Visible = false;
         return menu;
+    }
+
+    private void UpdateMenuChecks()
+    {
+        if (_micItem is not null) _micItem.Checked = AppSettings.Shared.RecordMicrophone;
+        foreach (var (seconds, item) in _delayItems) item.Checked = AppSettings.Shared.CaptureDelay == seconds;
+    }
+
+    /// <summary>Windows is signing out: save any recording now (called from SessionEnding, so it can't wait).</summary>
+    public void SaveRecordingForSessionEnd() => _recorder?.SaveForSessionEnd();
+
+    /// <summary>A recording in progress is stopped and saved to the library before Pinpoint quits.</summary>
+    public void Quit()
+    {
+        if (_recorder is { HoldsRecording: true } or { Current: RecordingController.State.Countdown })
+            _recorder.StopForQuit(() => Application.Current.Shutdown());
+        else
+        {
+            Countdown.Cancel();
+            Application.Current.Shutdown();
+        }
     }
 
     // MARK: Capture flow
 
+    private static bool IsRecording(CaptureMode m) => m is CaptureMode.RecordArea or CaptureMode.RecordScreen;
+
     public async void Capture(CaptureMode mode)
     {
+        // Any capture or record shortcut during a countdown cancels it and starts nothing new.
+        if (Countdown.IsRunning) { Countdown.Cancel(); return; }
+        if (IsRecording(mode) && _recorder is { } rc)
+        {
+            // The record shortcuts stop a recording in progress.
+            if (rc.Current == RecordingController.State.Recording) { rc.Stop(); return; }
+            if (rc.Current != RecordingController.State.Idle) return;
+        }
         // During a scrolling capture its shortcut means "Done"; other captures wait until it ends.
         if (_scrollSession is { } session) { if (mode == CaptureMode.Scrolling) session.Finish(); return; }
         if (_capturing) return;
@@ -100,17 +172,24 @@ internal sealed class AppController : IDisposable
             var mouseMonitor = ScreenCapture.MonitorUnderCursor();
             var frontApp = ScreenCapture.ForegroundAppName();
             var frontWindow = Native.GetForegroundWindow();
-            if (mode == CaptureMode.Screen) { await Finish(await Task.Run(() => ScreenCapture.CaptureMonitor(mouseMonitor)), frontApp); return; }
-            if (mode == CaptureMode.AllScreens) { await Finish(await Task.Run(ScreenCapture.CaptureAll), frontApp); return; }
+            if (mode == CaptureMode.RecordScreen) { _capturing = false; StartRecording(new RecordTarget.Screen(mouseMonitor), frontApp); return; }
+            // Recordings count down after the area is picked; screenshots before the screen is grabbed.
+            int delay = IsRecording(mode) ? 0 : AppSettings.Shared.CaptureDelay;
+            if (delay > 0 && !await Countdown.Run(delay, mouseMonitor)) { _capturing = false; return; }
+            if (mode == CaptureMode.Screen) { await Finish(await Task.Run(() => ScreenCapture.Screenshot(mouseMonitor)), frontApp); return; }
+            if (mode == CaptureMode.AllScreens) { await Finish(await Task.Run(ScreenCapture.ScreenshotAll), frontApp); return; }
 
             var windows = ScreenCapture.VisibleWindows();
             // Freeze every display and show the picker on all of them at once.
             var monitors = ScreenCapture.Monitors();
-            var frozen = await Task.Run(() => monitors.Select(m => (m, img: ScreenCapture.CaptureMonitor(m))).ToList());
+            bool recording = mode == CaptureMode.RecordArea;
+            // The picker for a recording only needs the picture; the pointer would just get in the way there.
+            var frozen = await Task.Run(() => monitors.Select(m => (m, img: recording ? ScreenCapture.CaptureMonitor(m) : ScreenCapture.Screenshot(m))).ToList());
             foreach (var (m, img) in frozen)
             {
                 var overlay = new SelectionOverlay(m, img, windows, preferWindow: mode == CaptureMode.Window, allowScrolling: true,
-                                                   scrolling: mode == CaptureMode.Scrolling, result => OnSelection(result, img, m, mode, frontApp, frontWindow));
+                                                   scrolling: mode == CaptureMode.Scrolling, result => OnSelection(result, img, m, mode, frontApp, frontWindow),
+                                                   recording: recording);
                 _overlays.Add(overlay);
             }
             foreach (var o in _overlays.Where(o => o.Monitor.Handle != mouseMonitor.Handle)) o.Present(makeKey: false);
@@ -128,6 +207,23 @@ internal sealed class AppController : IDisposable
     {
         foreach (var o in _overlays) o.Dismiss();
         _overlays.Clear();
+        if (mode == CaptureMode.RecordArea)
+        {
+            _capturing = false;
+            switch (result)
+            {
+                case SelectionResult.Region r when r.Rect == new RectD(0, 0, frozen.Width, frozen.Height):
+                    StartRecording(new RecordTarget.Screen(monitor), app);
+                    break;
+                case SelectionResult.Region r:
+                    StartRecording(new RecordTarget.Area(monitor, r.Rect), app);
+                    break;
+                case SelectionResult.Window w:
+                    StartRecording(new RecordTarget.Window(monitor, w.Info), w.Info.Owner.Length > 0 ? w.Info.Owner : app);
+                    break;
+            }
+            return;
+        }
         try
         {
             switch (result)
@@ -147,7 +243,7 @@ internal sealed class AppController : IDisposable
                 case SelectionResult.AllScreens:
                     // Let the overlays disappear before grabbing the live screens.
                     await Task.Delay(120);
-                    await Finish(await Task.Run(ScreenCapture.CaptureAll), app);
+                    await Finish(await Task.Run(ScreenCapture.ScreenshotAll), app);
                     break;
                 default:
                     _capturing = false;
@@ -223,6 +319,88 @@ internal sealed class AppController : IDisposable
         PostProcess(meta, image);
     }
 
+    // MARK: Recording
+
+    private void StartRecording(RecordTarget target, string? app)
+    {
+        if (_recorder is { } rc) _ = rc.Record(target, app, AppSettings.Shared.CaptureDelay);
+    }
+
+    private void RecordingImported(CaptureMeta meta, PixelImage? poster)
+    {
+        _lastCapture = meta.Id;
+        LibraryChanged?.Invoke();
+        if (AppSettings.Shared.OpenEditorAfterCapture && Library.VideoPath(meta.Id) is { } video) OpenInDefaultApp(video);
+        else Notify("Recording saved", "Saved to your library. Click to open it.");
+        if (poster is not null) PostProcess(meta, poster);
+        _ = RecordingHandoffBuilder.Shared.Build(meta.Id, Library);
+    }
+
+    public static void OpenInDefaultApp(string path)
+    {
+        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException)
+        {
+            ShowError("Couldn't open the file", e.Message);
+        }
+    }
+
+    /// <summary>A red tray icon with the elapsed time, and the Stop item, while a recording runs.</summary>
+    private void UpdateRecordingUI()
+    {
+        var state = _recorder?.Current ?? RecordingController.State.Idle;
+        bool active = state is RecordingController.State.Recording or RecordingController.State.Finishing;
+        if (_stopItem is not null && _stopSeparator is not null)
+        {
+            _stopItem.Visible = _stopSeparator.Visible = active;
+            _stopItem.Text = state == RecordingController.State.Finishing ? "Saving Recording…" : "Stop Recording";
+            _stopItem.Enabled = state == RecordingController.State.Recording;
+        }
+        if (active)
+        {
+            _recordingIcon ??= MakeRecordingIcon();
+            _tray.Icon = _recordingIcon;
+            UpdateElapsed();
+            if (_recordingTimer is null)
+            {
+                _recordingTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                _recordingTimer.Tick += (_, _) => UpdateElapsed();
+                _recordingTimer.Start();
+            }
+        }
+        else
+        {
+            _recordingTimer?.Stop();
+            _recordingTimer = null;
+            _tray.Icon = _appIcon;
+            _tray.Text = "Pinpoint";
+        }
+    }
+
+    private void UpdateElapsed()
+    {
+        if (_recorder?.Current == RecordingController.State.Finishing) { _tray.Text = "Pinpoint is saving the recording"; return; }
+        if (_recorder?.StartedAt is not { } start) return;
+        _tray.Text = $"Pinpoint is recording {RecordingHandoff.Timestamp((DateTime.UtcNow - start).TotalSeconds)}";
+    }
+
+    private static System.Drawing.Icon MakeRecordingIcon()
+    {
+        using var bmp = new System.Drawing.Bitmap(32, 32);
+        using (var g = System.Drawing.Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.Clear(System.Drawing.Color.Transparent);
+            using var ring = new System.Drawing.Pen(System.Drawing.Color.White, 3);
+            using var fill = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(0xE8, 0x1E, 0x25));
+            g.FillEllipse(fill, 3, 3, 26, 26);
+            g.DrawEllipse(ring, 3, 3, 26, 26);
+        }
+        var handle = bmp.GetHicon();
+        try { return (System.Drawing.Icon)System.Drawing.Icon.FromHandle(handle).Clone(); }
+        finally { Native.DestroyIcon(handle); }
+    }
+
     /// <summary>Background: OCR for search and an offline name, then the optional AI name and tags.</summary>
     public void PostProcess(CaptureMeta meta, PixelImage image)
     {
@@ -242,6 +420,11 @@ internal sealed class AppController : IDisposable
             catch (Exception e) { PinpointLog.Capture.Error($"OCR failed: {e.Message}"); analysis = Analysis.Empty; }
             m.OcrText = analysis.FullText;
             m.Name = Analyzer.SuggestedName(analysis.Lines, meta.SourceApp);
+            if (meta.IsRecording)
+            {
+                var fallback = Analyzer.SuggestedName([], meta.SourceApp);
+                m.Name = m.Name == fallback ? meta.Name : $"Recording: {m.Name}";
+            }
             if (client is not null)
             {
                 try
@@ -366,7 +549,9 @@ internal sealed class AppController : IDisposable
         _disposed = true;
         Workspace.SaveCurrent();
         _hotKeys.Dispose();
+        _recordingTimer?.Stop();
         _tray.Visible = false;
         _tray.Dispose();
+        _recordingIcon?.Dispose();
     }
 }

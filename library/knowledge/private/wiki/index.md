@@ -92,8 +92,13 @@ One page per code entity, grouped by Swift target. Pages for ported types have a
 ## Windows only (Pinpoint.Core and Pinpoint.App)
 
 - [[AppController]]: tray app coordinator: taskbar-corner icon, shortcuts, the capture flow and background naming (and `CaptureMode`, `Program`).
+- [[AudioMixer]]: mixes system audio and the microphone onto one 48 kHz stereo timeline for a screen recording (and `LinearResampler`, `AudioMath`).
 - [[DpapiSecretStore]]: stores API keys and ChatGPT credentials as DPAPI-encrypted files (and `ISecretStore`, `MemorySecretStore`).
 - [[KeyValueStore]]: persisted settings in `settings.json` (and `AppPaths`).
+- [[ModelDownload]]: the pinned on-device speech model for recording transcripts and its HTTPS download with size and SHA-256 checks (and `TranscriptModelInfo`, `ModelDownloadException`).
+- [[RecordingController]]: the screen recording state machine: start, one finish, save on quit or sign-out, keeping an unsaveable video in `Videos\Pinpoint`, and old temp folder cleanup.
 - [[RecycleBin]]: sends deleted captures to the Recycle Bin.
+- [[VideoFile]]: reads a recording with Media Foundation: length, poster and key frames (cropped to the visible picture) and 16 kHz mono audio for the transcript (and `Bgrx`).
+- [[WhisperModel]]: the transcript model on this PC: asks before downloading, shows progress, checks its checksum once per run, and removes it.
 - [[WicCodec]]: Windows Imaging Component image codec (and `WpfTextMeasurer`, `Bitmaps`).
 - [[WindowsVision]]: on-device OCR and face detection behind `IVisionEngine`.

@@ -102,7 +102,10 @@ enum CaptureService {
 
 ## Windows
 
-`ScreenCapture`, `MonitorInfo` and `WindowInfo` in `windows/src/Pinpoint.App/ScreenCapture.cs:9-181`. It uses GDI, so there is no permission prompt. Window capture uses `PrintWindow` and returns null when the window draws nothing off-screen, falling back to the frozen screen (`ScreenCapture.cs:95-130`). There is no screen recording on Windows.
+`ScreenCapture`, `MonitorInfo` and `WindowInfo` in `windows/src/Pinpoint.App/ScreenCapture.cs:9-211`. It uses GDI, so there is no permission prompt. Window capture uses `PrintWindow` and returns null when the window draws nothing off-screen, falling back to the frozen screen (`ScreenCapture.cs:126-150`).
+
+- `Screenshot(monitor)` and `ScreenshotAll()` honour "Show the pointer in screenshots": when it is on they take each display through `PointerShot` (Windows.Graphics.Capture, which includes the pointer) and fall back to GDI if that fails; when off they are `CaptureMonitor` and `CaptureAll` (`ScreenCapture.cs:54-81`).
+- Screen recording on Windows lives in [[ScreenRecorder]] (`windows/src/Pinpoint.App/ScreenRecorder.cs`), which also holds the `RecordTarget` and `RecordingOptions` types that are part of `CaptureService` on macOS. [[RecordingController]] runs the recording state.
 
 ## Related
 

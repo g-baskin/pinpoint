@@ -2,7 +2,7 @@
 
 > Category: Storage | Version: 1.0 | Date: November 2026 | Status: Active
 
-For contributors touching anything Pinpoint writes to disk: the library's folder-per-capture layout and search, the guide folders GuideBuilder produces, handoff text and export folders, the settings kept in UserDefaults, and where the Windows app keeps the same data.
+For contributors touching anything Pinpoint writes to disk: the library's folder-per-capture layout and search, the guide folders GuideBuilder produces, handoff text and export folders, the settings kept in UserDefaults, and where the Windows app keeps the same data, including recordings, their handoffs and the transcript model.
 
 **Related:**
 - [`../editor/markup-and-rendering.md`](../editor/markup-and-rendering.md)
@@ -184,19 +184,35 @@ The Windows app keeps the same folder-per-capture library in C# (`windows/src/Pi
     rendered.png
     thumb.png        long edge at most 480 px (PNG, not JPEG)
     meta.json
+    recording.mp4    recordings only; named by meta.json "video"
+    handoff\         recordings only: frames\, transcript.json, handoff.json, handoff.md
+  .staging-<guid>\   hidden while CreateRecording builds a recording; never listed
   Guides\
     <title> <timestamp>\  guide.md, guide.html, images\step-N.png
 ```
 
 | Topic | Windows behaviour | Where |
 |---|---|---|
-| Library root | The Pictures folder, falling back to `%USERPROFILE%\Pictures`, plus `Pinpoint` | `LibraryStore.DefaultRoot`, `Library.cs:45-54` |
-| Thumbnail | `thumb.png` instead of `thumb.jpg` | `Library.cs:67`, `98` |
+| Library root | The Pictures folder, falling back to `%USERPROFILE%\Pictures`, plus `Pinpoint` | `LibraryStore.DefaultRoot`, `Library.cs:52-61` |
+| Thumbnail | `thumb.png` instead of `thumb.jpg` | `Library.cs:74`, `110` |
 | Delete | Moves the folder to the Recycle Bin with `SHFileOperation`; off Windows (tests), into a `.trash` folder under the root. The library reports "Moved N to the Recycle Bin" | `RecycleBin` in `Storage.cs:193-238`, `LibraryModel.Delete` |
-| Image files | Encoded and decoded through `IImageCodec`; the app plugs in `WicCodec` (Windows Imaging Component), and the core has a plain PNG codec for tests. Writes are atomic (`AtomicFile`) | `Images.cs`, `windows/src/Pinpoint.App/Imaging.cs:67-92` |
+| Image files | Encoded and decoded through `IImageCodec`; the app plugs in `WicCodec` (Windows Imaging Component), and the core has a plain PNG codec for tests. Writes are atomic (`AtomicFile`) | `Images.cs`, `windows/src/Pinpoint.App/Imaging.cs:77-102` |
 | Library view model | `LibraryModel` reloads, searches with the shared `LibraryStore.Search`, keeps selection order for guides and runs Auto-name | `windows/src/Pinpoint.App/LibraryModel.cs` |
 | Guides | `GuideBuilder.Write` is shared; the app opens `guide.html` in the default browser and selects `guide.md` in File Explorer | `LibraryModel.MakeGuide` |
 | Handoff | `Handoff.Markdown` is shared. Copy for AI agent, Copy file path and Export handoff folder work as on macOS; the export folder is revealed in File Explorer | `windows/src/Pinpoint.App/EditorModel.cs:365-402` |
+| Recordings | `CreateRecording` stages and renames the folder as on macOS, with the video, the poster (or a placeholder) as `original.png`, `thumb.png` and `meta.json` whose `Video` field is written as `"video"`, the same key the Mac app reads. A missing or empty video is rejected with `LibraryException`, and on failure the video is moved back and the staging folder removed | `LibraryStore.CreateRecording`, `windows/src/Pinpoint.Core/Library.cs:117-146` |
+| Video and share paths | `VideoPath` returns the file named by `video` only if it is a plain file name in the capture folder; `SharePath` is the video for recordings and the best image otherwise, used by drag-out, Copy File Path and Show in File Explorer | `Library.cs:172-181` |
+
+### Recordings in the Windows library
+
+Recordings get a play badge on their thumbnail and card and are announced as "Recording: <name>" to screen readers (`windows/src/Pinpoint.App/MainWindow.cs`). Opening one plays it in the default video player instead of the editor, and a recording whose video is missing reports that in the status line (`Workspace.Open`, `windows/src/Pinpoint.App/LibraryModel.cs:261-268`). The context menu for a recording has Play Recording, Copy for AI agent, Export Handoff Folder…, Copy Preview Image, Copy File Path and Show in File Explorer.
+
+| Action | Result | Where |
+|---|---|---|
+| Copy for AI agent | Copies `handoff.md` as text, with absolute paths to the frames and the video. If the handoff is missing or still building, the status line says "Preparing handoff…" and the copy waits for the build, so a recording made before handoffs existed gets one the first time | `LibraryModel.CopyForAgent`, `LibraryModel.cs:99-113`; `RecordingHandoffBuilder.MarkdownPath` |
+| Export Handoff Folder… | Asks for a parent folder, makes sure the handoff exists, and writes `<name> handoff\` with `frames\`, `transcript.json`, the video and a fresh `handoff.md` written from `handoff.json` with relative paths, then selects it in File Explorer. If that folder already exists, it asks before moving the old one to the Recycle Bin | `LibraryModel.ExportHandoff`, `LibraryModel.cs:116-144`; `RecordingHandoffBuilder.Export` |
+
+How the recording and its handoff are built is in [`../capture/capture-pipeline.md`](../capture/capture-pipeline.md#windows-screen-recording).
 
 ### Settings, secrets and logs
 
@@ -204,6 +220,7 @@ The Windows app keeps the same folder-per-capture library in C# (`windows/src/Pi
 |---|---|
 | UserDefaults | `%LOCALAPPDATA%\Pinpoint\settings.json`, a JSON object written atomically on every change by `KeyValueStore` (`Storage.cs:20-63`) |
 | Keychain service `app.pinpoint.apikeys` | `%LOCALAPPDATA%\Pinpoint\Secrets\<account>.bin`, one file per key or token, each encrypted with Windows DPAPI for the current Windows account (`DpapiSecretStore`, `Storage.cs:95-144`). Credential Manager is not used because sign-in tokens exceed its size limit |
+| None (macOS transcribes with the system's speech recognition) | `%LOCALAPPDATA%\Pinpoint\Models\ggml-base.bin`, the Whisper speech model for recording transcripts. It is only downloaded after the user agrees, checked against a pinned size and SHA-256, and can be removed in Settings → Recording (`WhisperModel.ModelPath`, `windows/src/Pinpoint.App/WhisperModel.cs:14`) |
 | Unified logging | `%LOCALAPPDATA%\Pinpoint\Logs\pinpoint.log`, rolled over to `pinpoint.log.1` past 2 MB (`windows/src/Pinpoint.Core/Log.cs`); the tray menu's Open Log Folder opens it |
 
-`AppSettings` (`windows/src/Pinpoint.App/AppSettings.cs`) uses the same key names as the macOS table, with two differences: there is no `micUID` (Windows dictation always uses the default microphone) and `dictationSource` is `auto` or `builtin`. API keys use the provider's raw value as the account name, and ChatGPT sign-in uses `chatgpt.credentials` and `chatgpt.registration`, as on macOS. These paths are fixed identifiers like those in [ADR-2](../architecture/ADR-2-stored-data-identifiers.md): changing them needs a migration.
+`AppSettings` (`windows/src/Pinpoint.App/AppSettings.cs`) uses the same key names as the macOS table, with two differences: there is no `micUID` (Windows dictation always uses the default microphone) and `dictationSource` is `auto` or `builtin`. It also stores the capture and recording settings `captureDelay` (0, 3, 5 or 10), `showPointerInRecordings` (default true), `recordSystemAudio` (default true) and `recordMicrophone` (default true) under the macOS key names, plus two keys of its own: `showPointerInScreenshots` (default false; the macOS key is `showPointerInCaptures`) and `declinedTranscriptModel` (set when the user says no to the transcript model download, so it isn't asked after every recording). API keys use the provider's raw value as the account name, and ChatGPT sign-in uses `chatgpt.credentials` and `chatgpt.registration`, as on macOS. These paths are fixed identifiers like those in [ADR-2](../architecture/ADR-2-stored-data-identifiers.md): changing them needs a migration.

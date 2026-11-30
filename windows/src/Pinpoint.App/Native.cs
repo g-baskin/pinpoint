@@ -80,8 +80,37 @@ internal static class Native
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
     [DllImport("user32.dll")] public static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
+    [DllImport("user32.dll")] public static extern IntPtr MonitorFromRect(ref RECT rect, uint flags);
+    [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr icon);
+    public const uint MONITOR_DEFAULTTONEAREST = 2;
     [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out RECT value, int size);
     [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
+
+    /// <summary>A window's visible frame (no invisible resize border) in physical pixels, or null if it's gone.</summary>
+    public static Pinpoint.Core.RectD? WindowFrame(IntPtr hwnd)
+    {
+        if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out RECT r, Marshal.SizeOf<RECT>()) != 0 && !GetWindowRect(hwnd, out r)) return null;
+        return r.Width > 0 && r.Height > 0 ? new Pinpoint.Core.RectD(r.Left, r.Top, r.Width, r.Height) : null;
+    }
+
+    /// <summary>The work area (screen minus the taskbar) of the display nearest a rect, in physical pixels.</summary>
+    public static Pinpoint.Core.RectD WorkArea(Pinpoint.Core.RectD near)
+    {
+        var r = new RECT { Left = (int)near.X, Top = (int)near.Y, Right = (int)near.MaxX, Bottom = (int)near.MaxY };
+        var info = new MONITORINFOEX { Size = Marshal.SizeOf<MONITORINFOEX>(), Device = "" };
+        if (!GetMonitorInfo(MonitorFromRect(ref r, MONITOR_DEFAULTTONEAREST), ref info)) return near;
+        var w = info.Work;
+        return new Pinpoint.Core.RectD(w.Left, w.Top, w.Width, w.Height);
+    }
+
+    /// <summary>Keeps a Pinpoint window out of screenshots and recordings, off the taskbar and from taking focus; optionally click-through.</summary>
+    public static void MakeOverlay(IntPtr hwnd, bool clickThrough)
+    {
+        int ex = GetWindowLong(hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+        if (clickThrough) ex |= WS_EX_TRANSPARENT | WS_EX_LAYERED;
+        SetWindowLong(hwnd, GWL_EXSTYLE, ex);
+        SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+    }
 
     public static string WindowText(IntPtr hwnd)
     {
