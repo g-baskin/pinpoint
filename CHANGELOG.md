@@ -7,6 +7,10 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ## [Unreleased]
 
+### Added
+
+- **Windows version, in progress.** The `windows/` folder holds the start of Pinpoint for Windows (C# / .NET 8). So far it has the shared logic, with tests: markup, the capture library, sensitive-data detection, AI providers and the editing agent, guides, handoff text, scroll stitching and UI region detection. The Windows app itself isn't ready to download yet.
+
 ## [0.2.3] - 2026-11-27
 
 Small update that makes problems easier to report: the README explains how to send a bug report with Pinpoint's log and a crash report, and Pinpoint's log messages are tagged so they're easy to find. Download `Pinpoint-0.2.3.zip` from the release page and install it over 0.2.2; your permission, settings, keys and captures carry over.

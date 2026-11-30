@@ -1,0 +1,137 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Pinpoint.Core;
+
+/// <summary>Everything Pinpoint knows about one capture. Stored as meta.json next to the images.</summary>
+public sealed record CaptureMeta
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public DateTime Created { get; set; } = DateTime.UtcNow;
+    public DateTime Modified { get; set; } = DateTime.UtcNow;
+    public string Name { get; set; } = "Capture";
+    public List<string> Tags { get; set; } = [];
+    public string OcrText { get; set; } = "";
+    public string? Summary { get; set; }
+    public string? SourceApp { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public List<Annotation> Annotations { get; set; } = [];
+    public RectD? Crop { get; set; }
+    public bool AiNamed { get; set; }
+
+    [JsonConstructor]
+    public CaptureMeta() { }
+
+    public CaptureMeta(string name, int width, int height, string? sourceApp = null)
+    {
+        Name = name; Width = width; Height = height; SourceApp = sourceApp;
+        Modified = Created;
+    }
+
+    /// <summary>A copy whose lists can be changed without touching this one.</summary>
+    public CaptureMeta DeepCopy() => this with { Tags = [.. Tags], Annotations = [.. Annotations] };
+}
+
+/// <summary>Folder-per-capture library: &lt;root&gt;/&lt;UUID&gt;/{original.png, rendered.png, thumb.png, meta.json}</summary>
+public sealed class LibraryStore
+{
+    public string Root { get; }
+    private readonly object _lock = new();
+
+    /// <summary>Moves a capture folder somewhere recoverable; returns where, if known.</summary>
+    public Func<string, string?> Trash { get; set; }
+
+    public static string DefaultRoot
+    {
+        get
+        {
+            var pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures, Environment.SpecialFolderOption.DoNotVerify);
+            if (string.IsNullOrEmpty(pictures))
+                pictures = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Pictures");
+            return Path.Combine(pictures, "Pinpoint");
+        }
+    }
+
+    public LibraryStore(string? root = null)
+    {
+        Root = root ?? DefaultRoot;
+        Directory.CreateDirectory(Root);
+        Trash = path => RecycleBin.Send(path, Path.Combine(Root, ".trash"));
+    }
+
+    public static string FolderName(Guid id) => id.ToString("D").ToUpperInvariant();
+    public string Folder(Guid id) => Path.Combine(Root, FolderName(id));
+    public string OriginalPath(Guid id) => Path.Combine(Folder(id), "original.png");
+    public string RenderedPath(Guid id) => Path.Combine(Folder(id), "rendered.png");
+    public string ThumbPath(Guid id) => Path.Combine(Folder(id), "thumb.png");
+    public string MetaPath(Guid id) => Path.Combine(Folder(id), "meta.json");
+
+    public CaptureMeta Create(PixelImage image, string name = "Capture", string? sourceApp = null)
+    {
+        var meta = new CaptureMeta(name, image.Width, image.Height, sourceApp);
+        Directory.CreateDirectory(Folder(meta.Id));
+        ImageFiles.Write(image, OriginalPath(meta.Id));
+        WriteThumb(image, meta.Id);
+        WriteMeta(meta);
+        return meta;
+    }
+
+    /// <summary>Saves metadata and, if given, the flattened (annotated) image.</summary>
+    public void Save(CaptureMeta meta, PixelImage? rendered = null)
+    {
+        var m = meta with { Modified = DateTime.UtcNow };
+        Directory.CreateDirectory(Folder(m.Id));
+        if (rendered is not null)
+        {
+            ImageFiles.Write(rendered, RenderedPath(m.Id));
+            WriteThumb(rendered, m.Id);
+        }
+        WriteMeta(m);
+    }
+
+    public void WriteMeta(CaptureMeta meta)
+    {
+        lock (_lock) AtomicFile.WriteAllBytes(MetaPath(meta.Id), JsonSerializer.SerializeToUtf8Bytes(meta, StoreJson.Options));
+    }
+
+    private void WriteThumb(PixelImage image, Guid id) => ImageFiles.Write(image.Downscaled(480).Image, ThumbPath(id));
+
+    public CaptureMeta? Meta(Guid id)
+    {
+        try { return JsonSerializer.Deserialize<CaptureMeta>(File.ReadAllBytes(MetaPath(id)), StoreJson.Options); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
+    public List<CaptureMeta> LoadAll()
+    {
+        if (!Directory.Exists(Root)) return [];
+        return Directory.EnumerateDirectories(Root)
+            .Select(d => Guid.TryParse(Path.GetFileName(d), out var id) ? Meta(id) : null)
+            .OfType<CaptureMeta>()
+            .OrderByDescending(m => m.Created)
+            .ToList();
+    }
+
+    public PixelImage? Original(Guid id) => ImageFiles.Load(OriginalPath(id));
+
+    /// <summary>The best file to share: the annotated render if there is one, else the original.</summary>
+    public string BestPath(Guid id) => File.Exists(RenderedPath(id)) ? RenderedPath(id) : OriginalPath(id);
+
+    public PixelImage? BestImage(Guid id) => ImageFiles.Load(BestPath(id));
+
+    public string? Delete(Guid id) => Trash(Folder(id));
+
+    /// <summary>Every word in the query must appear in the name, tags, app, summary or recognised text.</summary>
+    public static List<CaptureMeta> Search(IEnumerable<CaptureMeta> metas, string query)
+    {
+        var words = query.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return metas.ToList();
+        return metas.Where(m =>
+        {
+            var hay = string.Join(" ", new[] { m.Name, m.SourceApp ?? "", m.Summary ?? "", m.OcrText }
+                .Concat(m.Tags.Select(t => "#" + t + " " + t))).ToLowerInvariant();
+            return words.All(w => hay.Contains(w, StringComparison.Ordinal));
+        }).ToList();
+    }
+}

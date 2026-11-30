@@ -8,3 +8,6 @@ xcuserdata/
 dist/
 .gg/uploads/
 .gg/generated/
+windows/**/bin/
+windows/**/obj/
+windows/**/TestResults/
