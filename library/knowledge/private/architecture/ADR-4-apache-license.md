@@ -1,6 +1,6 @@
 # ADR-4 Apache License 2.0
 
-Status: accepted (2026-11-27)
+Status: superseded by [ADR-6](ADR-6-mit-license.md) (2026-11-30)
 
 **Decision:** Pinpoint is licensed under Apache 2.0 (`LICENSE`), with `NOTICE` crediting AutomationGod. It replaces MIT.
 

@@ -4,6 +4,8 @@
 
 A native macOS screenshot and markup tool with a built-in AI agent. Capture, annotate, redact and hand off screenshots, and ask the agent to do the markup for you in plain English. Written in Swift: fast, small, no subscription.
 
+**Free and open source.** No account, no subscription and no paywalled features. Your captures stay on your computer unless you choose to send them somewhere.
+
 ## Features
 
 - **Capture** an area, a window (including parts hidden behind other windows), one screen or all screens, with an optional 3, 5 or 10 second delay.
@@ -117,8 +119,6 @@ Don't change the bundle id or switch `scripts/release.sh` to per-build signing: 
 
 ## License
 
-Copyright 2026 AutomationGod. Licensed under the [Apache License 2.0](LICENSE).
-
-If you redistribute Pinpoint or build on it, keep the [`NOTICE`](NOTICE) file crediting the original author, and mark the files you changed. Anything you contribute is accepted under the same licence (Apache 2.0, section 5).
+Copyright 2026 AutomationGod. Free and open source under the [MIT License](LICENSE): use it, change it and share it, including commercially. If you redistribute Pinpoint or build on it, keep the copyright and licence notice. Anything you contribute is accepted under the same licence. Third-party components are credited in [`NOTICE`](NOTICE).
 
 Pinpoint is built from scratch on public Apple frameworks and contains no third-party screenshot-app code or assets.

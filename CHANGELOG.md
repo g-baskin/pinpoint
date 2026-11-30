@@ -7,6 +7,10 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ## [Unreleased]
 
+### Changed
+
+- Pinpoint is now under the MIT License instead of Apache 2.0. It stays free, with no account and no subscription. If you redistribute it or build on it, keep the copyright and licence notice.
+
 ## [0.4.0] - 2026-11-30
 
 Recordings can now be handed straight to your coding agent. After each recording, Pinpoint builds a time-ordered handoff on this Mac with a transcript of what you said and the key frames; right-click it in the library and choose Copy for AI agent or Export Handoff Folder…. The microphone is on by default with a Record Microphone item in the menu bar menu, a Stop button with the elapsed time sits next to the recording, and you can resize or move a dragged area before recording starts. Recording also uses much less processing, and Pinpoint no longer asks for keychain access at launch after an update. Download `Pinpoint-0.4.0.zip` from the release page and install it over 0.3.0; your permission, settings, keys and captures carry over. Recording needs macOS 15 or later. The Windows preview catches up with 0.3.0 and 0.4.0: download `Pinpoint-Windows-0.4.0-x64.zip` or `-arm64.zip`. It still hasn't been tested on Windows.
