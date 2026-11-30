@@ -10,9 +10,9 @@ lines: "5-118"
 language: swift
 status: developing
 partial_scan: false
-last_commit_hash: "66349de"
+last_commit_hash: "cfaed51"
 created: 2026-11-27
-updated: 2026-11-29
+updated: 2026-11-30
 depends_on:
   - "[[LibraryStore]]"
   - "[[CaptureMeta]]"
@@ -75,7 +75,7 @@ final class LibraryModel: ObservableObject {
 - `reload()` calls `store.loadAll()` off the main actor, then drops selected IDs that no longer exist (`LibraryView.swift:26-32`).
 - `thumb(_:)` reads `thumbURL` once and caches the `NSImage` (`LibraryView.swift:34-39`).
 - `toggle(_:extend:)` appends or removes an ID when extending (Command or Shift click), otherwise selects only that capture or clears it (`LibraryView.swift:41-44`).
-- `copy(_:)` puts the PNG of `bestImage` on the clipboard (`LibraryView.swift:46-50`). `copyPath(_:)` copies `bestURL`'s path as text, for pasting into a terminal agent.
+- `copy(_:)` puts the PNG of `bestImage` on the clipboard (`LibraryView.swift:46-50`). `copyPath(_:)` copies `LibraryStore.shareURL`'s path as text (the video for a recording, else the best image), for pasting into a coding CLI in the terminal (`:52-57`).
 - `delete(_:)` moves each capture to the Trash through `store.delete`, counting failures instead of ignoring them, updates the selection and posts `pinpointLibraryChanged`. The status reads "Moved N to Trash.", or "Moved N to Trash; M couldn't be moved: <reason>" with the first failure's message when any move fails (`LibraryView.swift:52-62`).
 - `autoTag()` names and tags the selection, or every capture with `aiNamed == false` when nothing is selected, using `AppSettings.shared.makeClient(fast: true)` and `Assistants.nameAndTags`, then writes each meta and reloads (`LibraryView.swift:65-87`). An AI or `writeMeta` error on one capture is caught and skipped; the final status "Named X of Y." gets " Last error: <message>" appended when any item failed (`:78-84`).
 - `makeGuide()` builds one `GuideStep` per selected capture in selection order. With AI configured it asks `Assistants.writeGuide`; otherwise, or if AI fails, it uses `GuideBuilder.fallbackMarkdown`. `GuideBuilder.write` saves under `<library root>/Guides`, then the guide opens as `guide.html` and `guide.md` is revealed in Finder (`LibraryView.swift:89-117`).

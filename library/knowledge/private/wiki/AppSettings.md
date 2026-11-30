@@ -6,13 +6,13 @@ kind: class
 entity_type: config-key
 target: Pinpoint
 path: "Sources/Pinpoint/AppSettings.swift"
-lines: "4-91"
+lines: "4-102"
 language: swift
 status: developing
 partial_scan: false
-last_commit_hash: "66349de"
+last_commit_hash: "cfaed51"
 created: 2026-11-27
-updated: 2026-11-29
+updated: 2026-11-30
 depends_on:
   - "[[ProviderKind]]"
   - "[[ProviderSettings]]"
@@ -23,6 +23,7 @@ depends_on:
   - "[[ModelPicker]]"
   - "[[ExternalDictation]]"
   - "[[LLMClient]]"
+  - "[[RecordingGeometry]]"
 used_by:
   - "[[AppDelegate]]"
   - "[[EditorModel]]"
@@ -33,6 +34,8 @@ used_by:
   - "[[NotePromptView]]"
   - "[[SpeechDictation]]"
   - "[[MainView]]"
+  - "[[CaptureService]]"
+  - "[[ScreenRecorder]]"
 tested_by: []
 tags:
   - entity
@@ -68,6 +71,11 @@ final class AppSettings: ObservableObject {
     @Published var dictationSource: String
     @Published var micUID: String
     @Published var customRedactTerms: String
+    @Published var captureDelay: Int              // 0, 3, 5 or 10 seconds
+    @Published var showPointerInCaptures: Bool
+    @Published var showPointerInRecordings: Bool
+    @Published var recordSystemAudio: Bool
+    @Published var recordMicrophone: Bool
     var redactTerms: [String]
     var activeExternalDictation: ExternalDictation?
     var current: ProviderSettings
@@ -79,21 +87,22 @@ final class AppSettings: ObservableObject {
 }
 ```
 
-Each `@Published` property saves itself to UserDefaults in `didSet` under a key of the same name; `providers` is saved as a JSON array (`AppSettings.swift:10-25`, `:59-61`).
+Each `@Published` property saves itself to UserDefaults in `didSet` under a key of the same name; `providers` is saved as a JSON array (`AppSettings.swift:10-31`, `:70-72`).
 
 ## Behaviour
 
-- Defaults: provider `.chatgpt`; auto-name, copy after capture, open editor, ask for context and listen on prompt on; auto-redact on capture off; dictation source `"auto"` (`AppSettings.swift:35-57`).
-- One-time migration sets the ChatGPT model to `ModelPicker.auto` (UserDefaults flag `chatgptAutoMigrated`) (`AppSettings.swift:42-46`).
-- `redactTerms` splits `customRedactTerms` on commas and newlines, keeping terms of 2+ characters (`AppSettings.swift:26-28`).
-- `activeExternalDictation` is nil when the source is `"builtin"`, else `ExternalDictation.running()` (`AppSettings.swift:31-33`).
-- `setAPIKey(_:for:)` trims whitespace, stores the key in the [[Keychain]] and returns whether the Keychain write succeeded (`AppSettings.swift:66-70`).
-- `isAIConfigured`: signed in for ChatGPT, Codex found, or key present when needed (`AppSettings.swift:72-78`).
-- `makeClient(fast: true)` with ChatGPT on Auto returns a [[ChatGPTPlanClient]] on `auto-fast`; otherwise `current.makeClient(apiKey:)` (`AppSettings.swift:84-90`).
+- Defaults: provider `.chatgpt`; auto-name, copy after capture, open editor, ask for context and listen on prompt on; auto-redact on capture off; dictation source `"auto"` (`AppSettings.swift:41-62`).
+- Capture and recording defaults: `captureDelay` 0 (any stored value outside `CaptureDelay.options` loads as 0), pointer hidden in screenshots, pointer shown in recordings, system audio on, microphone off (`AppSettings.swift:26-31`, `:63-67`).
+- One-time migration sets the ChatGPT model to `ModelPicker.auto` (UserDefaults flag `chatgptAutoMigrated`) (`AppSettings.swift:48-52`).
+- `redactTerms` splits `customRedactTerms` on commas and newlines, keeping terms of 2+ characters (`AppSettings.swift:32-34`).
+- `activeExternalDictation` is nil when the source is `"builtin"`, else `ExternalDictation.running()` (`AppSettings.swift:37-39`).
+- `setAPIKey(_:for:)` trims whitespace, stores the key in the [[Keychain]] and returns whether the Keychain write succeeded (`AppSettings.swift:77-81`).
+- `isAIConfigured`: signed in for ChatGPT, Codex found, or key present when needed (`AppSettings.swift:83-89`).
+- `makeClient(fast: true)` with ChatGPT on Auto returns a [[ChatGPTPlanClient]] on `auto-fast`; otherwise `current.makeClient(apiKey:)` (`AppSettings.swift:95-101`).
 
 ## Called by
 
-- [[AppDelegate]] (capture options, AI naming), [[EditorModel]] (`redactTerms`, `makeClient`), [[CanvasView]] (`askForContext`, `listenOnPrompt`), [[LibraryModel]], [[SettingsView]], [[AssistantPanel]], [[NotePromptView]] (`activeExternalDictation`), [[SpeechDictation]] (`micUID`, `Sources/Pinpoint/SpeechDictation.swift:60`), [[MainView]].
+- [[AppDelegate]] (capture options, `captureDelay`, AI naming), [[CaptureService]] (`showPointerInCaptures`, `Sources/Pinpoint/CaptureService.swift:105`, `:141`), [[ScreenRecorder]] (`showPointerInRecordings`, `recordSystemAudio`, `recordMicrophone`, `Sources/Pinpoint/ScreenRecorder.swift:103-107`), [[EditorModel]] (`redactTerms`, `makeClient`), [[CanvasView]] (`askForContext`, `listenOnPrompt`), [[LibraryModel]], [[SettingsView]], [[AssistantPanel]], [[NotePromptView]] (`activeExternalDictation`), [[SpeechDictation]] (`micUID`, `Sources/Pinpoint/SpeechDictation.swift:60`), [[MainView]].
 
 ## Windows
 
@@ -105,4 +114,4 @@ Each `@Published` property saves itself to UserDefaults in `didSet` under a key 
 
 ## Sources
 
-- `Sources/Pinpoint/AppSettings.swift` (lines 4-91)
+- `Sources/Pinpoint/AppSettings.swift` (lines 4-102)

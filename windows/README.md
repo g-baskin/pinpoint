@@ -26,6 +26,7 @@ Changing these paths orphans users' data, so a change needs a migration.
 - Highlights are a translucent wash; WPF has no multiply blend.
 - Built-in dictation uses Windows speech recognition, which needs Online speech recognition turned on in Windows privacy settings and always uses the default microphone. Windows voice typing (Win+H) and other dictation apps type into the note box too.
 - Captures need no permission prompt on Windows.
+- There's no screen recording, capture delay or pointer setting on Windows yet.
 
 ## Checks
 

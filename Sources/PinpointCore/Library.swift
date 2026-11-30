@@ -17,17 +17,28 @@ public struct CaptureMeta: Codable, Identifiable, Equatable, Sendable {
     public var annotations: [Annotation]
     public var crop: CGRect?
     public var aiNamed: Bool
+    /// File name of a screen recording in the capture folder; nil for screenshots (and older meta.json files).
+    public var video: String?
 
     public init(id: UUID = UUID(), created: Date = Date(), name: String, tags: [String] = [], ocrText: String = "",
                 summary: String? = nil, sourceApp: String? = nil, width: Int, height: Int,
-                annotations: [Annotation] = [], crop: CGRect? = nil, aiNamed: Bool = false) {
+                annotations: [Annotation] = [], crop: CGRect? = nil, aiNamed: Bool = false, video: String? = nil) {
         self.id = id; self.created = created; self.modified = created; self.name = name; self.tags = tags
         self.ocrText = ocrText; self.summary = summary; self.sourceApp = sourceApp; self.width = width
         self.height = height; self.annotations = annotations; self.crop = crop; self.aiNamed = aiNamed
+        self.video = video
     }
+
+    public var isRecording: Bool { video != nil }
 }
 
-/// Folder-per-capture library: <root>/<uuid>/{original.png, rendered.png, thumb.jpg, meta.json}
+public struct LibraryError: LocalizedError, Sendable {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+    public var errorDescription: String? { message }
+}
+
+/// Folder-per-capture library: <root>/<uuid>/{original.png, rendered.png, thumb.jpg, meta.json[, recording.mp4]}
 public final class LibraryStore: @unchecked Sendable {
     public let root: URL
     private let fm = FileManager.default
@@ -47,6 +58,7 @@ public final class LibraryStore: @unchecked Sendable {
     public func renderedURL(_ id: UUID) -> URL { folder(id).appendingPathComponent("rendered.png") }
     public func thumbURL(_ id: UUID) -> URL { folder(id).appendingPathComponent("thumb.jpg") }
     public func metaURL(_ id: UUID) -> URL { folder(id).appendingPathComponent("meta.json") }
+    static let recordingFile = "recording.mp4"
 
     static let encoder: JSONEncoder = {
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]; e.dateEncodingStrategy = .iso8601; return e
@@ -80,9 +92,44 @@ public final class LibraryStore: @unchecked Sendable {
         try Self.encoder.encode(meta).write(to: metaURL(meta.id), options: .atomic)
     }
 
-    func writeThumb(_ image: CGImage, id: UUID) throws {
+    func writeThumb(_ image: CGImage, id: UUID) throws { try Self.writeThumb(image, to: thumbURL(id)) }
+
+    static func writeThumb(_ image: CGImage, to url: URL) throws {
         let (t, _) = ImageFiles.downscaled(image, maxDimension: 480)
-        try ImageFiles.write(t, to: thumbURL(id), type: .jpeg, quality: 0.8)
+        try ImageFiles.write(t, to: url, type: .jpeg, quality: 0.8)
+    }
+
+    /// Adds a screen recording. The capture is built in a hidden staging folder and only renamed into place
+    /// once every file is written, so a failure never leaves a half-made capture. The poster frame (or a
+    /// placeholder when `poster` is nil) becomes original.png so search, naming and guides keep working.
+    @discardableResult
+    public func createRecording(movingVideoAt source: URL, poster: CGImage?, width: Int, height: Int,
+                                name: String = "Recording", sourceApp: String? = nil) throws -> CaptureMeta {
+        let size = (try? fm.attributesOfItem(atPath: source.path)[.size] as? NSNumber)?.intValue
+        guard let size else { throw LibraryError("The recording file is missing.") }
+        guard size > 0 else { throw LibraryError("The recording file is empty.") }
+        guard let image = poster ?? RecordingGeometry.placeholderPoster(width: width, height: height) else {
+            throw LibraryError("Couldn't make a preview image for the recording.")
+        }
+        let meta = CaptureMeta(name: name, sourceApp: sourceApp, width: image.width, height: image.height, video: Self.recordingFile)
+        let staging = root.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
+        let stagedVideo = staging.appendingPathComponent(Self.recordingFile)
+        var moved = false
+        do {
+            try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+            try fm.moveItem(at: source, to: stagedVideo)
+            moved = true
+            try ImageFiles.write(image, to: staging.appendingPathComponent("original.png"))
+            try Self.writeThumb(image, to: staging.appendingPathComponent("thumb.jpg"))
+            try Self.encoder.encode(meta).write(to: staging.appendingPathComponent("meta.json"), options: .atomic)
+            try fm.moveItem(at: staging, to: folder(meta.id))
+        } catch {
+            // Give the video back so the caller can still report or retry, then drop the partial folder.
+            if moved { try? fm.moveItem(at: stagedVideo, to: source) }
+            try? fm.removeItem(at: staging)
+            throw error
+        }
+        return meta
     }
 
     public func meta(_ id: UUID) -> CaptureMeta? {
@@ -104,6 +151,16 @@ public final class LibraryStore: @unchecked Sendable {
     }
 
     public func bestImage(_ id: UUID) -> CGImage? { ImageFiles.load(bestURL(id)) }
+
+    /// The recording's video file, if this capture is a recording and the file is there.
+    public func videoURL(_ id: UUID) -> URL? {
+        guard let name = meta(id)?.video, !name.isEmpty, !name.contains("/") else { return nil }
+        let url = folder(id).appendingPathComponent(name)
+        return fm.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// The file to hand to other apps (drag-out, copied path): the video for recordings, else `bestURL`.
+    public func shareURL(_ id: UUID) -> URL { videoURL(id) ?? bestURL(id) }
 
     @discardableResult
     public func delete(_ id: UUID) throws -> URL? {

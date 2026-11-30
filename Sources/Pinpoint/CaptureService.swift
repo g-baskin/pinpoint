@@ -1,4 +1,5 @@
 import AppKit
+import CoreMedia
 import ScreenCaptureKit
 import PinpointCore
 
@@ -101,7 +102,7 @@ enum CaptureService {
         let scale = screen.backingScaleFactor
         config.width = Int(CGFloat(display.width) * scale)
         config.height = Int(CGFloat(display.height) * scale)
-        config.showsCursor = false
+        config.showsCursor = AppSettings.shared.showPointerInCaptures
         config.captureResolution = .best
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
@@ -137,10 +138,69 @@ enum CaptureService {
         let config = SCStreamConfiguration()
         config.width = Int(win.frame.width * scale)
         config.height = Int(win.frame.height * scale)
-        config.showsCursor = false
+        config.showsCursor = AppSettings.shared.showPointerInCaptures
         config.ignoreShadowsSingleWindow = true
         config.captureResolution = .best
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+    }
+
+    /// What a screen recording should cover.
+    enum RecordTarget {
+        case area(CGRect, NSScreen)       // pixels on that screen, top-left origin
+        case window(WindowInfo, NSScreen)
+        case screen(NSScreen)
+
+        var screen: NSScreen {
+            switch self { case .area(_, let s), .window(_, let s), .screen(let s): return s }
+        }
+    }
+
+    struct RecordingOptions {
+        var pointer: Bool
+        var systemAudio: Bool
+        var microphone: Bool
+    }
+
+    /// The content filter and stream settings for a recording, plus the output size in pixels.
+    @available(macOS 15, *)
+    static func recordingSetup(_ target: RecordTarget, options: RecordingOptions) async throws
+        -> (filter: SCContentFilter, config: SCStreamConfiguration, width: Int, height: Int) {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        let screen = target.screen
+        let scale = screen.backingScaleFactor
+        let filter: SCContentFilter
+        let size: (width: Int, height: Int)
+        var sourceRect: CGRect?
+        switch target {
+        case .window(let w, _):
+            guard let win = content.windows.first(where: { $0.windowID == w.id }) else { throw CaptureError.noWindow }
+            filter = SCContentFilter(desktopIndependentWindow: win)
+            size = RecordingGeometry.evenPixelSize(width: win.frame.width * scale, height: win.frame.height * scale)
+        case .area, .screen:
+            let id = displayID(screen)
+            guard let display = content.displays.first(where: { $0.displayID == id }) else { throw CaptureError.noDisplay }
+            let ours = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+            filter = SCContentFilter(display: display, excludingApplications: ours, exceptingWindows: [])
+            if case .area(let px, _) = target {
+                sourceRect = RecordingGeometry.sourceRect(pixelRect: px, scale: scale)
+                size = RecordingGeometry.evenPixelSize(width: px.width, height: px.height)
+            } else {
+                size = RecordingGeometry.evenPixelSize(width: CGFloat(display.width) * scale, height: CGFloat(display.height) * scale)
+            }
+        }
+        let config = SCStreamConfiguration()
+        config.width = size.width
+        config.height = size.height
+        if let sourceRect { config.sourceRect = sourceRect }
+        config.showsCursor = options.pointer
+        config.captureResolution = .best
+        config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+        config.queueDepth = 5
+        config.capturesAudio = options.systemAudio
+        config.excludesCurrentProcessAudio = true
+        config.captureMicrophone = options.microphone
+        if target.isWindow { config.ignoreShadowsSingleWindow = true }
+        return (filter, config, size.width, size.height)
     }
 
     /// Normal app windows on screen, front to back.
@@ -158,4 +218,8 @@ enum CaptureService {
                               title: w[kCGWindowName as String] as? String ?? "", frame: rect)
         }
     }
+}
+
+extension CaptureService.RecordTarget {
+    var isWindow: Bool { if case .window = self { return true }; return false }
 }

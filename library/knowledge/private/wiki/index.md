@@ -2,9 +2,9 @@
 type: meta
 title: "Pinpoint code-entity wiki index"
 status: developing
-last_commit_hash: "d4cea7c"
+last_commit_hash: "cfaed51"
 created: 2026-11-27
-updated: 2026-11-29
+updated: 2026-11-30
 tags:
   - meta
   - index
@@ -24,7 +24,7 @@ One page per code entity, grouped by Swift target. Pages for ported types have a
 - [[AnnotationKind]]: the kinds of markup item (arrow, line, rectangle, ellipse, text, callout, highlight, blur, redact, step, note).
 - [[AnthropicClient]]: LLMClient for the Anthropic **provider** (Messages API).
 - [[Assistants]]: the **assistant**: summarize, name and tag, write a **guide**.
-- [[CaptureMeta]]: everything saved about one **capture** (`meta.json`).
+- [[CaptureMeta]]: everything saved about one **capture** (`meta.json`), including a recording's video file name.
 - [[ChatGPTAccount]]: ChatGPT credentials, sign-in, refresh and sign-out.
 - [[ChatGPTOAuth]]: constants and helpers for Sign in with ChatGPT (PKCE, app registration, loopback callback).
 - [[ChatGPTPlanClient]]: LLMClient for the ChatGPT plan provider (Responses API).
@@ -39,13 +39,14 @@ One page per code entity, grouped by Swift target. Pages for ported types have a
 - [[Keychain]]: stores API keys and ChatGPT credentials in the macOS Keychain.
 - [[LLMClient]]: the provider-neutral client protocol.
 - [[LLMError]]: the user-facing AI and sign-in error type.
-- [[LibraryStore]]: the **library** on disk, one folder per capture.
+- [[LibraryStore]]: the **library** on disk, one folder per capture, including screen recordings (and `LibraryError`).
 - [[LoopbackListener]]: one-shot HTTP server on 127.0.0.1 for the OAuth redirect.
 - [[Markdown]]: tiny Markdown to HTML converter for guides.
 - [[ModelPicker]]: picks the best vision and tool-use model from a provider's list.
 - [[OpenAICompatibleClient]]: LLMClient for OpenAI-compatible Chat Completions endpoints.
 - [[ProviderKind]]: the provider catalogue with display names and defaults.
 - [[ProviderSettings]]: per-provider settings and the LLMClient factory.
+- [[RecordingGeometry]]: pure helpers for screen recordings (source rect, even size, file name, placeholder poster) (and `CaptureDelay`).
 - [[RGBA]]: the colour value used by markup items.
 - [[Renderer]]: draws markup items for the canvas and exported images.
 - [[ScrollStitcher]]: joins frames of a scrolling region into one tall image, keeping sticky headers and footers once.
@@ -57,11 +58,12 @@ One page per code entity, grouped by Swift target. Pages for ported types have a
 
 ## Pinpoint
 
-- [[AppDelegate]]: app entry point and coordinator: menus, hotkeys, the capture flow and windows (and `CaptureMode`, `main.swift`); includes scrolling capture.
+- [[AppDelegate]]: app entry point and coordinator: menus, hotkeys, the capture flow and windows (and `CaptureMode`, `main.swift`); includes scrolling capture and the recording menu, shortcuts and status item.
 - [[AppSettings]]: user preferences (UserDefaults) and API keys (Keychain).
 - [[AssistantPanel]]: the editor's Assistant tab: assistant actions, AI log and agent prompt (and `LogRow`).
 - [[CanvasView]]: the drawing surface for editing markup (and `CenteringClipView`, `CanvasScrollView`).
-- [[CaptureService]]: screen and window capture with ScreenCaptureKit (and `WindowInfo`, `CaptureError`).
+- [[CaptureService]]: screen and window capture with ScreenCaptureKit and recording stream setup (and `WindowInfo`, `CaptureError`, `RecordTarget`, `RecordingOptions`).
+- [[Countdown]]: the countdown panel before a delayed screenshot or recording; Esc or a click cancels.
 - [[EditorModel]]: state and actions of the editor for one capture (and `LogEntry`, `pinpointLibraryChanged`).
 - [[ExternalDictation]]: detects a running dictation app; lists microphones (and `AudioInputs`).
 - [[HotKeyCenter]]: system-wide shortcuts through Carbon.
@@ -72,12 +74,13 @@ One page per code entity, grouped by Swift target. Pages for ported types have a
 - [[NotePromptView]]: the Add more context? popover for typed or spoken notes (and `LevelMeter`).
 - [[PropertiesPanel]]: the editor's Properties sidebar (and `ColorRow`, `NotesList`).
 - [[QuickStyle]]: one-click style presets with rendered previews.
+- [[ScreenRecorder]]: screen recording on macOS 15+: the SCStream recorder and the `RecordingController` state machine.
 - [[ScrollCaptureSession]]: runs a scrolling capture: outline, controls and the frame loop while the user scrolls.
-- [[SelectionOverlay]]: full-screen area and window picker, also used to pick the scrolling capture region (and `SelectionResult`, `SelectionView`).
+- [[SelectionOverlay]]: full-screen area and window picker, also used to pick the scrolling capture and recording region (and `SelectionResult`, `SelectionView`).
 - [[SettingsView]]: the Settings window (and `DisplaysList`).
 - [[SpeechDictation]]: built-in on-device speech-to-text for voice notes.
 - [[Tool]]: the editor **tool** the user picks.
-- [[TrayView]]: the recent-captures tray with search and zoom (and `ZoomControls`).
+- [[TrayView]]: the recent-captures tray with search and zoom (and `PlayBadge`, `ZoomControls`).
 - [[Workspace]]: state for the single window: editor, library and tray.
 - [[ZoomController]]: zoom commands applied to the canvas scroll view.
 

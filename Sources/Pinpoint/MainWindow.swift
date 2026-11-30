@@ -30,6 +30,8 @@ final class Workspace: ObservableObject {
     }
 
     func open(id: UUID) {
+        // Recordings play in the default video player; the editor is for still images.
+        if let video = store.videoURL(id) { NSWorkspace.shared.open(video); return }
         guard let meta = store.meta(id), let img = store.original(id) else { return }
         open(meta: meta, image: img)
     }
@@ -74,6 +76,7 @@ struct MainView: View {
 
 /// Top toolbar: Capture, Library/Editor switch, tools, history, output.
 struct TopBar: View {
+    static var canRecord: Bool { if #available(macOS 15, *) { return true } else { return false } }
     @ObservedObject var ws: Workspace
 
     var body: some View {
@@ -84,6 +87,12 @@ struct TopBar: View {
                 Button("Full Screen  ⌃⇧3") { AppDelegate.shared?.capture(.screen) }
                 Button("All Screens  ⌃⇧4") { AppDelegate.shared?.capture(.allScreens) }
                 Button("Scrolling  ⌃⇧5") { AppDelegate.shared?.capture(.scrolling) }
+                Divider()
+                Group {
+                    Button("Record Area or Window  ⌃⇧6") { AppDelegate.shared?.capture(.recordArea) }
+                    Button("Record Full Screen  ⌃⇧7") { AppDelegate.shared?.capture(.recordScreen) }
+                }
+                .disabled(!Self.canRecord)
                 Divider()
                 Button("Open Image…") { AppDelegate.shared?.openImage() }
             } label: {
@@ -381,12 +390,13 @@ struct TrayView: View {
                             else { Color.gray.opacity(0.25) }
                         }
                         .frame(width: 92, height: 62)
+                        .overlay { if m.isRecording { PlayBadge(size: 20) } }
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(current ? Color.accentColor : Color.gray.opacity(0.3), lineWidth: current ? 3 : 1))
-                        .help(m.name)
+                        .help(m.isRecording ? "\(m.name) (recording)" : m.name)
                         .onTapGesture { ws.open(id: m.id) }
                         .contextMenu {
-                            Button("Copy Image") { library.copy(m.id) }
+                            Button(m.isRecording ? "Copy Preview Image" : "Copy Image") { library.copy(m.id) }
                             Button("Copy File Path") { library.copyPath(m.id) }
                             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([library.store.folder(m.id)]) }
                             Divider()
@@ -401,6 +411,19 @@ struct TrayView: View {
         }
         .padding(.horizontal, 10)
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+/// Marks a library item as a screen recording.
+struct PlayBadge: View {
+    var size: CGFloat = 30
+    var body: some View {
+        Image(systemName: "play.fill")
+            .font(.system(size: size * 0.42, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(Circle().fill(Color.black.opacity(0.6)))
+            .accessibilityLabel("Recording")
     }
 }
 

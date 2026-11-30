@@ -6,7 +6,8 @@ A native macOS screenshot and markup tool with a built-in AI agent. Capture, ann
 
 ## Features
 
-- **Capture** an area, a window (including parts hidden behind other windows), one screen or all screens.
+- **Capture** an area, a window (including parts hidden behind other windows), one screen or all screens, with an optional 3, 5 or 10 second delay.
+- **Record** an area, a window or a screen to an MP4 with system audio and an optional microphone (macOS 15 or later).
 - **Mark up** with arrows, lines, shapes, text, callouts, highlights, numbered steps, voice-note pins, blur and black-box redaction.
 - **Auto-redact** emails, API keys, phone and card numbers, IP addresses, SSNs, faces and your own words. This runs on your Mac, with no AI or internet needed.
 - **AI agent**: type "point an arrow at the Save button" or "blur the faces", and it edits the image. Each run undoes in one step.
@@ -51,6 +52,9 @@ Pinpoint opens one window: tools along the top, a **Properties** / **Assistant**
 | ⌃⇧2 | Capture a window cleanly |
 | ⌃⇧3 | Capture the screen under the mouse |
 | ⌃⇧4 | Capture all screens |
+| ⌃⇧5 | Scrolling capture (press again when done) |
+| ⌃⇧6 | Record an area or a window (press again to stop) |
+| ⌃⇧7 | Record the screen under the mouse (press again to stop) |
 | ⌃⇧L | Open the library |
 
 **Tools** (press the letter): V select, A arrow, L line, R rectangle, E ellipse, T text, O callout, H highlight, N numbered step, M voice note, B blur, X black-box redact, C crop. Hold Shift for squares and 45° lines.
@@ -58,6 +62,8 @@ Pinpoint opens one window: tools along the top, a **Properties** / **Assistant**
 **Editing:** ⌘Z / ⇧⌘Z undo and redo, ⌘C copy, ⌘S save to the library, ⇧⌘E export as PNG, JPEG or HEIC.
 
 **Assistant panel:** auto-redact, copy text (on-device OCR), summarize, name and tag, and a prompt box for the agent.
+
+**Recording:** while a recording runs, the menu bar icon turns red with the elapsed time, and its menu starts with Stop Recording. Settings → Recording turns the pointer, system audio and microphone on or off. Recordings are saved in the library and play in your video player.
 
 **Library:** captures are saved in `~/Pictures/Pinpoint/`. ⌘-click captures in order, then choose **Make Guide** to write `guide.md` and `guide.html` with images to `~/Pictures/Pinpoint/Guides/`.
 

@@ -2,7 +2,7 @@
 
 > Category: Capture | Version: 1.0 | Date: November 2026 | Status: Active
 
-For contributors working on taking screenshots: how a capture request becomes an image through ScreenCaptureKit and the selection overlay, how scrolling capture stitches a long image, how Screen Recording permission failures are handled, and what happens to the image afterwards.
+For contributors working on taking screenshots and screen recordings: how a capture request becomes an image through ScreenCaptureKit and the selection overlay, how scrolling capture stitches a long image, how the capture delay counts down, how a screen recording is started, stopped and saved, how Screen Recording permission failures are handled, and what happens to the result afterwards.
 
 **Related:**
 - [`../system/system-overview.md`](../system/system-overview.md)
@@ -11,6 +11,7 @@ For contributors working on taking screenshots: how a capture request becomes an
 - [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md)
 - [`../glossary/glossary.md`](../glossary/glossary.md)
 - [`../../../../windows/README.md`](../../../../windows/README.md) (Windows app summary)
+- [`../code-graph/flows.md`](../code-graph/flows.md)
 - [`../code-graph/windows-graph.md`](../code-graph/windows-graph.md)
 - [`../architecture/ADR-2-stored-data-identifiers.md`](../architecture/ADR-2-stored-data-identifiers.md)
 
@@ -18,11 +19,11 @@ For contributors working on taking screenshots: how a capture request becomes an
 
 ## Why the screen is frozen first
 
-The interactive capture modes do not stream the live screen while you choose. Instead, `AppDelegate.capture(_:)` (`Sources/Pinpoint/AppDelegate.swift`) takes a still image of every display first and shows the picker on top of those frozen images. What you select is exactly what was on screen when you pressed the shortcut, menus and hover states included, and the region you choose is cut straight out of an image that already exists.
+The interactive capture modes do not stream the live screen while you choose. Instead, `AppDelegate.capture(_:)` (`Sources/Pinpoint/AppDelegate.swift`) takes a still image of every display first and shows the picker on top of those frozen images. What you select is exactly what was on screen when you pressed the shortcut (or when the capture delay ran out), menus and hover states included, and the region you choose is cut straight out of an image that already exists. Recording an area or window uses the same frozen picker to choose what to record; only after the pick does the live screen get recorded.
 
 ## Capture modes
 
-`CaptureMode` (defined in `AppDelegate.swift`) has five cases:
+`CaptureMode` (defined in `AppDelegate.swift`) has seven cases. The last two are recordings (`isRecording` is true for them) and need macOS 15 or later:
 
 | Mode | Shortcut | What happens |
 |---|---|---|
@@ -31,17 +32,33 @@ The interactive capture modes do not stream the live screen while you choose. In
 | `screen` | Control+Shift+3 | Capture the display under the mouse directly, no overlay |
 | `allScreens` | Control+Shift+4 | Capture every display and stitch them into one image, no overlay |
 | `scrolling` | Control+Shift+5 | Same overlay in scrolling mode; the pick becomes a live area that is followed while you scroll (see [Scrolling capture](#scrolling-capture)) |
+| `recordArea` | Control+Shift+6 | Same overlay in recording mode; the picked area or window is recorded to a video (see [Screen recording](#screen-recording)). Pressing it again stops the recording |
+| `recordScreen` | Control+Shift+7 | Record the display under the mouse, no overlay. Pressing it again stops the recording |
 
-Before starting, `capture(_:)` records the screen under the mouse, the frontmost app's name (used as the capture's source app) and the list of visible windows.
+`capture(_:)` checks, in order, before anything starts:
+
+1. **A countdown is running.** Any capture or record shortcut cancels it and starts nothing new (see [Capture delay](#capture-delay)).
+2. **A record mode.** On macOS 14 it shows "Screen recording needs macOS 15 or later." In the status menu the two record items are disabled and labelled "(Needs macOS 15)". On macOS 15 it asks the `RecordingController`: while recording, the shortcut stops the recording; while starting or finishing it is ignored; only when idle does it carry on.
+3. **A scrolling session.** Its own shortcut means Done; every other request waits until it ends.
+4. **`capturing` is already true.** The request is ignored.
+
+Screenshot shortcuts are not blocked by a running recording, so you can take stills while recording. `recordScreen` then hands straight to the recorder. Every other mode sets `capturing`, runs the capture delay for screenshots, and only then reads the screen under the mouse, the frontmost app's name (used as the capture's source app) and the list of visible windows, so they describe the screen after the countdown.
 
 ```mermaid
 flowchart TD
-    request[capture mode] --> busy{capturing already?}
+    request[capture mode] --> counting{countdown running?}
+    counting -->|yes| cancelCountdown[cancel countdown, start nothing]
+    counting -->|no| recMode{record mode?}
+    recMode -->|yes, recording or busy| stopOrIgnore[stop the recording, or ignore while starting or finishing]
+    recMode -->|no, or recorder idle| busy{scrolling session or capturing already?}
     busy -->|yes| ignore[ignore request]
-    busy -->|no| kind{mode}
+    busy -->|no, recordScreen| recorder[RecordingController.record]
+    busy -->|no, other modes| delay[Countdown for screenshots]
+    delay -->|cancelled| reset
+    delay -->|done or no delay| kind{mode}
     kind -->|screen| shotScreen[CaptureService.captureScreen of mouse screen]
     kind -->|allScreens| shotAll[CaptureService.captureAllScreens]
-    kind -->|area, window or scrolling| freeze[captureScreen for every NSScreen]
+    kind -->|area, window, scrolling or recordArea| freeze[captureScreen for every NSScreen]
     freeze --> overlays[one SelectionOverlay per screen]
     overlays --> result{SelectionResult}
     result -->|cancelled| reset[capturing = false]
@@ -50,6 +67,7 @@ flowchart TD
     result -->|window in window mode| grabWindow[CaptureService.captureWindow]
     result -->|window in area mode| cropFrozen
     result -->|scrolling| scrollSession[startScrolling]
+    result -->|region or window in recording mode| recorder
     scrollSession -->|Done| finish
     grabWindow -->|fails| cropFrozen
     shotScreen --> finish[finishCapture]
@@ -67,9 +85,10 @@ flowchart TD
 
 `CaptureService` (`Sources/Pinpoint/CaptureService.swift`) is a main-actor enum wrapping ScreenCaptureKit.
 
-- **`captureScreen(_:)`** asks `SCShareableContent` for on-screen content, finds the `SCDisplay` whose id matches the `NSScreen`, and builds an `SCContentFilter` for that display that excludes Pinpoint's own application, so its windows never appear in the shot. The stream configuration uses the display size times the screen's backing scale factor, hides the cursor and requests the best capture resolution. `SCScreenshotManager.captureImage` returns the `CGImage`.
+- **`captureScreen(_:)`** asks `SCShareableContent` for on-screen content, finds the `SCDisplay` whose id matches the `NSScreen`, and builds an `SCContentFilter` for that display that excludes Pinpoint's own application, so its windows never appear in the shot. The stream configuration uses the display size times the screen's backing scale factor, shows the pointer only when "Show the pointer in screenshots" (`showPointerInCaptures`, default off) is on, and requests the best capture resolution. `SCScreenshotManager.captureImage` returns the `CGImage`.
 - **`captureAllScreens()`** returns a single-screen capture directly when there is one display. Otherwise it captures each screen, places each at its global top-left origin (`cgOrigin`), computes the union rectangle, and draws every shot into one sRGB bitmap at the highest backing scale among the screens, using `Renderer.drawImage` so images are not flipped.
-- **`captureWindow(_:scale:)`** finds the `SCWindow` by id and captures it with a desktop-independent window filter, shadows off and cursor hidden. This captures the window's own content, including parts covered by other windows.
+- **`captureWindow(_:scale:)`** finds the `SCWindow` by id and captures it with a desktop-independent window filter, shadows off and the pointer following the same setting. This captures the window's own content, including parts covered by other windows.
+- **`recordingSetup(_:options:)`** (macOS 15) builds the content filter and stream configuration for a recording; see [Screen recording](#screen-recording).
 - **`visibleWindows()`** reads `CGWindowListCopyWindowInfo` for on-screen windows and keeps only layer 0 windows not owned by Pinpoint, with alpha above 0.01 and both sides larger than 40 points. Each becomes a `WindowInfo` (id, owner name, title, frame in global top-left coordinates). The list is front to back.
 
 ## SelectionOverlay
@@ -77,6 +96,8 @@ flowchart TD
 `SelectionOverlay` (`Sources/Pinpoint/SelectionOverlay.swift`) is a borderless window at `.screenSaver` level that covers one screen and joins all Spaces. `AppDelegate` creates one per display, presents all of them, and makes the one under the mouse key so it receives Escape and Return. When any overlay finishes, the delegate dismisses all overlays (a dismissed overlay drops its completion so it never reports) and handles the result.
 
 The overlay's view draws the frozen image, dims everything except the candidate selection and labels it with its pixel size. Without an active drag it also shows an instruction label and a bottom toolbar with Full Screen (F), All Screens (A), Scrolling (S) and Cancel (Esc or right-click) buttons.
+
+With `recording: true` (Control+Shift+6) the overlay is a picker for what to record: the label starts with "Record:", the whole-screen hint says "Click to record", the toolbar keeps only Full Screen and Cancel, and the A and S keys do nothing. Scrolling mode is forced off. A pick still yields `region` or `window`, which `handleSelection` turns into a recording target instead of a crop.
 
 ### How input maps to a result
 
@@ -143,9 +164,114 @@ Done, or Control+Shift+5 again, calls `finish()`: the loop stops, the stitched i
 
 ---
 
+## Capture delay
+
+The capture delay gives you time to open a menu or hover something before Pinpoint looks at the screen. "Delay before capture" in Settings → Capturing, or the Capture Delay submenu in the status menu, picks None, 3, 5 or 10 seconds (`AppSettings.captureDelay`; `CaptureDelay` in `Sources/PinpointCore/Recording.swift` lists the choices and turns any other stored value into None).
+
+`Countdown` (`Sources/Pinpoint/Countdown.swift`) shows a 180-point panel in the middle of a screen with the seconds left and "Esc or click to cancel". The panel floats at `.screenSaver` level on every Space and becomes key without activating Pinpoint, so Escape reaches it; a click on it also cancels. Each second is announced to VoiceOver. `Countdown.run(seconds:on:)` returns true when it reaches zero and false when cancelled, and only one countdown runs at a time.
+
+When it counts down depends on the kind of capture:
+
+| Kind | Countdown | Screen it appears on |
+|---|---|---|
+| Screenshots (Control+Shift+1 to 5) | Before the screen is frozen or grabbed, so the overlay or shot shows the screen as it is when the countdown ends | The screen under the mouse when the shortcut was pressed |
+| Recordings (Control+Shift+6 and 7) | After the area, window or screen is chosen and before recording starts | The screen being recorded |
+
+Pressing any capture or record shortcut during a countdown cancels it and starts nothing. Quitting cancels it too.
+
+---
+
+## Screen recording
+
+Screen recording saves a video of an area, a window or a whole screen as an `.mp4` in the library. It needs macOS 15 or later because it uses `SCRecordingOutput`, which writes the file for Pinpoint; there is no frame-by-frame encoding in the app. The Windows app has no screen recording.
+
+### Starting and stopping
+
+Control+Shift+6 (Record Area or Window) opens the frozen picker in recording mode. Dragging an area records that rectangle of the display, clicking a window records that window on its own, and Full Screen or an edge click records the whole display. Control+Shift+7 (Record Full Screen) records the display under the mouse without a picker. Both are also in the status menu and the File menu.
+
+While a recording runs, the menu bar icon turns into a red record symbol with the elapsed time (for example `1:05`, updated every second), and the status menu gains a Stop Recording item at the top. Stop Recording, or pressing either record shortcut again, stops it. While the file is being saved the item reads "Saving Recording…" and is disabled. Screenshot shortcuts keep working during a recording.
+
+### RecordingController
+
+`RecordingController` (`Sources/Pinpoint/ScreenRecorder.swift`) is the only owner of recording state. `AppDelegate` creates it on first use and keeps it in an untyped `recordingBox`, because a stored property can't be limited to macOS 15. Its `onChange` callback redraws the menu bar item on every state change.
+
+```mermaid
+stateDiagram-v2
+    [*] --> idle
+    idle --> countdown: record() with a delay
+    idle --> starting: record() without a delay
+    countdown --> idle: countdown cancelled
+    countdown --> starting: countdown finished
+    starting --> idle: setup or start failed
+    starting --> recording: stream started
+    recording --> finishing: finish(user, quit or failed)
+    finishing --> idle: file saved or discarded
+```
+
+`record(_:app:delay:)` runs only from `idle`. After the optional countdown it:
+
+1. Reads the recording settings. If "Record the microphone" is on, it checks microphone access (asking once if macOS never has) and, if access is refused, records without the microphone and says so once the recording has started.
+2. Picks a temporary file, `pinpoint-<uuid>/Recording <date> at <time>.mp4` in the temporary folder (`RecordingGeometry.fileName`).
+3. Calls `CaptureService.recordingSetup` and starts a `ScreenRecorder` with the result.
+
+A failed start removes the temporary folder and shows the permission help for permission errors, or an error alert otherwise.
+
+### What gets recorded
+
+`CaptureService.recordingSetup(_:options:)` turns a `RecordTarget` into an `SCContentFilter` and `SCStreamConfiguration`:
+
+| Target | Filter | Output size |
+|---|---|---|
+| `area(rect, screen)` | The display, excluding Pinpoint's own windows, with `sourceRect` set to the picked rectangle in points (`RecordingGeometry.sourceRect`) | The picked rectangle in pixels |
+| `window(info, screen)` | A desktop-independent filter on that window, shadow ignored | The window frame times the screen's backing scale |
+| `screen(screen)` | The display, excluding Pinpoint's own windows | The display size times the backing scale |
+
+H.264 needs even dimensions, so `RecordingGeometry.evenPixelSize` rounds each side down to an even number of at least 2. Frames are captured at up to 30 per second at the best resolution. The pointer is shown when "Show the pointer in recordings" (`showPointerInRecordings`, default on) is on. "Record system audio" (default on) adds the computer's sound, leaving out Pinpoint's own; "Record the microphone" (default off) adds the microphone. Pinpoint's own windows, such as its main window, are left out of area and screen recordings.
+
+`ScreenRecorder` wraps one `SCStream` with an `SCRecordingOutput` that writes `.mp4` with H.264. It also attaches no-op stream outputs for screen, audio and microphone, since some setups fail to record without them. ScreenCaptureKit calls it on its own queues; it forwards a stream error, a recording failure and "file finished" to the controller on the main actor.
+
+### One way to finish
+
+Every way a recording ends goes through `finish(_:)`, with a reason of `user` (Stop Recording or the shortcut), `failed` (the stream stopped with an error or the recording output failed) or `quit`. It runs once: the state moves to `finishing` and later calls are ignored.
+
+1. For `user` and `quit` it stops the stream. A failed stream has already stopped.
+2. It waits up to 5 seconds for `recordingOutputDidFinishRecording`. A stream error that arrives while finishing also ends the wait.
+3. It keeps the file only if `AVURLAsset` finds a video track whose duration is above zero (`isPlayable`). That keeps a partial recording cut short by an error.
+4. For a playable file it reads a poster frame (at 0 or 0.5 seconds) and calls `LibraryStore.createRecording`.
+5. It resets to `idle` and removes the temporary folder before showing any alert, so a dialog never holds the recorder in `finishing`.
+
+| Reason | Playable file | No playable file |
+|---|---|---|
+| `user` | Saved | Alert: the recording didn't produce a playable video, nothing was saved |
+| `failed` | Saved, then a notice: "Recording stopped early: … Saved what was recorded." | Permission help for permission errors, otherwise an alert that nothing was saved |
+| `quit` | Saved, no alert | Logged only |
+
+A save error is shown as an alert, except when quitting, where it is only logged.
+
+### Quitting during a recording
+
+`applicationShouldTerminate` cancels any countdown, and if the controller holds a recording (`starting`, `recording` or `finishing`) it returns `.terminateLater` and calls `stopForQuit`. From `recording` or `finishing` that runs `finish(.quit)`, waits up to 10 seconds for `idle`, then replies so the app quits. From `starting` it waits for the start to finish, then saves and quits; if the start fails it quits straight away.
+
+### Saving to the library
+
+`LibraryStore.createRecording(movingVideoAt:poster:width:height:name:sourceApp:)` (`Sources/PinpointCore/Library.swift`) builds the capture in a hidden `.staging-<uuid>` folder inside the library root and renames it to the capture's `<uuid>` folder only after every file is written. The library list only reads folders named by a UUID, so a staging folder is never shown. The folder holds:
+
+- `recording.mp4`, moved in from the temporary file;
+- `original.png`, the poster frame, or a dark placeholder at the recorded size when no frame could be read (`RecordingGeometry.placeholderPoster`);
+- `thumb.jpg`, made from the same image;
+- `meta.json`, whose optional `video` field names the video file. Older `meta.json` files without it still load, and `CaptureMeta.isRecording` is false for them.
+
+A missing or empty source file is rejected. If any step fails, the video is moved back to where it came from and the staging folder is removed, so a half-made capture never appears. Search, naming and guides keep working because a recording still has an `original.png`.
+
+### Recordings in the library
+
+The library and the tray show a play badge on recordings. Opening one (double-click, the tray, or "Play Recording" in the context menu) plays it in the default video player instead of the editor. Dragging it out and "Copy File Path" use the video (`LibraryStore.shareURL`); "Copy Preview Image" copies the poster.
+
+---
+
 ## Screen Recording permission
 
-macOS requires Screen Recording permission for ScreenCaptureKit. Pinpoint deliberately does not prompt at launch. When a capture throws, `AppDelegate` logs the error with the preflight result and calls `CaptureService.isPermissionError`, which treats an error as a permission problem when it is a `CaptureError`, has code -3801 (the user declined) or when `CGPreflightScreenCaptureAccess()` reports no access.
+macOS requires Screen Recording permission for ScreenCaptureKit, for screenshots and recordings alike. Pinpoint deliberately does not prompt at launch. When a capture or a recording's start throws, `AppDelegate` logs the error with the preflight result and calls `CaptureService.isPermissionError`, which treats an error as a permission problem when it is a `CaptureError`, has code -3801 (the user declined) or when `CGPreflightScreenCaptureAccess()` reports no access.
 
 For permission errors `showPermissionHelp()` runs:
 
@@ -172,6 +298,8 @@ sequenceDiagram
 The alert explains that macOS only applies a new grant after the app restarts, so the first button is "Restart Pinpoint". `relaunch()` starts a shell that waits 1.5 seconds and reopens the bundle, then terminates the app, avoiding a race with the quitting process. If that helper can't be launched, it shows a "Couldn't restart Pinpoint" alert asking the user to quit and reopen, and does not quit. The request call never resets an existing grant. Permission is tied to the bundle id and the signing requirement in `scripts/build-app.sh` (see [ADR-2](../architecture/ADR-2-stored-data-identifiers.md)).
 
 Other errors show a standard `NSAlert`.
+
+The microphone has its own permission, asked for only when a recording starts with "Record the microphone" on. Refusing it does not stop the recording: it goes ahead without the microphone, and a notice explains where to allow it in System Settings → Privacy & Security → Microphone.
 
 ---
 
@@ -212,13 +340,15 @@ sequenceDiagram
 3. **Edit.** If "open editor after capture" is on, the capture opens in the main window. Creating the `EditorModel` starts on-device analysis. If auto-redact on capture is on, the delegate waits for that analysis (polling every 0.25 seconds, giving up after 40 tries) and then adds blur markup items.
 4. **Background naming.** `postProcess` runs a detached utility-priority task: OCR without face detection, an offline name from the first meaningful text line, and optionally an AI name and tags. When it finishes on the main actor it does not clobber edits: if the capture is open, it only replaces the name if the user has not changed it and only sets tags if there are none, then writes the editor's meta (otherwise its own result) with a single `writeMeta`. A client, AI naming or write failure is logged with `PinpointLog` instead of being dropped silently; OCR failure still yields an empty analysis.
 
+A recording takes a shorter path through `recordingImported(_:poster:)`: the library is told it changed and, if "open editor after capture" is on, the video opens in the default player. Nothing is copied to the clipboard and auto-redact does not run. When there is a real poster frame, `postProcess` runs on it; for a recording, an offline name found in the poster's text becomes "Recording: <name>", and when no text is found the provisional name ("<app> recording <date>") stays. An AI name, when on, replaces either.
+
 Settings and their defaults live in `Sources/Pinpoint/AppSettings.swift`; see [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md). Editing the capture is covered in [`../editor/markup-and-rendering.md`](../editor/markup-and-rendering.md).
 
 ---
 
 ## Windows
 
-The Windows app follows the same flow, with the same five capture modes, the same frozen-screen overlay and the same `finishCapture` steps, but it captures with GDI and needs no permission at all (`windows/src/Pinpoint.App/ScreenCapture.cs`). The flow lives in `AppController.Capture`, `OnSelection` and `Finish` (`windows/src/Pinpoint.App/AppController.cs:92-215`).
+The Windows app follows the same flow, with the same five screenshot modes, the same frozen-screen overlay and the same `finishCapture` steps, but it captures with GDI and needs no permission at all (`windows/src/Pinpoint.App/ScreenCapture.cs`). The flow lives in `AppController.Capture`, `OnSelection` and `Finish` (`windows/src/Pinpoint.App/AppController.cs:92-215`). It has no screen recording, no capture delay and no pointer setting.
 
 ### Taking the picture
 

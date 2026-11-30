@@ -18,11 +18,11 @@ Entry point for the Pinpoint code graph: what each diagram shows, how it was der
 
 | Item | Value |
 |---|---|
-| Date | 27 November 2026 |
+| Date | 30 November 2026 |
 | Branch | `dev` |
-| Commit | `d4cea7c` (`git rev-parse --short HEAD`) |
-| `Sources/` tree | committed tree plus the uncommitted scrolling-capture change below |
-| Working tree | `git status -s -- Sources` lists the scrolling-capture change: modified `AppDelegate.swift` and `SelectionOverlay.swift`, new `ScrollCaptureSession.swift` and `ScrollStitcher.swift`. The diagrams and line numbers include it. |
+| Commit | `cfaed51` (`git rev-parse --short HEAD`) |
+| `Sources/` tree | committed tree plus the uncommitted screen recording change below |
+| Working tree | `git status -s -- Sources` lists the screen recording change: modified `AppDelegate.swift`, `AppSettings.swift`, `CaptureService.swift`, `LibraryView.swift`, `MainWindow.swift`, `SelectionOverlay.swift`, `SettingsView.swift` and `Library.swift`, new `ScreenRecorder.swift`, `Countdown.swift` and `Recording.swift`. The diagrams and line numbers include it. |
 
 If `Sources/` changes, regenerate with the commands below and update this table. The Windows graph has its own snapshot and derivation notes in [`windows-graph.md`](windows-graph.md#how-it-was-derived).
 
@@ -30,12 +30,12 @@ If `Sources/` changes, regenerate with the commands below and update this table.
 
 | File | Diagrams | Size |
 |---|---|---|
-| [`module-graph.md`](module-graph.md) | Target-level graph from `Package.swift`; file-level flowcharts for inside PinpointCore, inside the app, and app-to-core, each target drawn as a subgraph; a ledger with the symbol and line behind every edge | 3 + 15 + 17 + 25 nodes; 2 + 26 + 38 + 37 edges (101 file edges in total) |
-| [`type-graph.md`](type-graph.md) | Two class diagrams: capture data, editor and app ownership; AI providers (`LLMClient` and its four implementers), the edit agent and on-device analysis | 23 classes and 30 relationships; 30 classes and 37 relationships |
-| [`flows.md`](flows.md) | Four sequence diagrams: capture from hotkey to saved library entry; scrolling capture from pick to stitched image; agent edit from prompt to undoable markup; ChatGPT sign-in with loopback callback through the first model request | 10, 7, 7 and 10 participants |
+| [`module-graph.md`](module-graph.md) | Target-level graph from `Package.swift`; file-level flowcharts for inside PinpointCore, inside the app, and app-to-core, each target drawn as a subgraph; a ledger with the symbol and line behind every edge | 3 + 17 + 19 + 29 nodes; 2 + 28 + 45 + 47 edges (120 file edges in total) |
+| [`type-graph.md`](type-graph.md) | Two class diagrams: capture data, editor and app ownership; AI providers (`LLMClient` and its four implementers), the edit agent and on-device analysis | 29 classes and 42 relationships; 30 classes and 37 relationships |
+| [`flows.md`](flows.md) | Five sequence diagrams: capture from hotkey to saved library entry; scrolling capture from pick to stitched image; agent edit from prompt to undoable markup; ChatGPT sign-in with loopback callback through the first model request; screen recording from pick to imported video | 10, 7, 7, 10 and 9 participants |
 | [`windows-graph.md`](windows-graph.md) | The Windows app in `windows/`: project-level graph, where the Windows adapters plug into the core's interfaces, file-level flowcharts inside `Pinpoint.App` and from the app into `Pinpoint.Core`, with an edge ledger; sequence diagrams for capture, scrolling capture and the shared agent loop | 3 + 11 + 16 + 29 nodes; 2 + 7 + 41 + 44 edges; 9, 5 and 5 participants |
 
-The file graph is split into three flowcharts because one diagram with all 32 files and 101 edges is unreadable. The class graph is split in two for the same reason.
+The file graph is split into three flowcharts because one diagram with all 36 files and 120 edges is unreadable. The class graph is split in two for the same reason.
 
 ## How it was derived
 
@@ -97,16 +97,16 @@ grep -nw 'Renderer' Sources/Pinpoint/CaptureService.swift
 grep -n 'perform(' Sources/Pinpoint/SelectionOverlay.swift Sources/PinpointCore/*.swift
 ```
 
-The last check removed one false positive: `SelectionOverlay.swift:311` declares its own private `perform(_:)`, unrelated to `LLM.swift:62`. The script reported 102 edges; 101 remain. The core-to-app rule was checked twice, by the script (no `PinpointCore/... -> Pinpoint/...` lines) and by imports:
+The last check removed one false positive: `SelectionOverlay.swift:324` declares its own private `perform(_:)`, unrelated to `LLM.swift:62`. The script reported 121 edges; 120 remain. The core-to-app rule was checked twice, by the script (no `PinpointCore/... -> Pinpoint/...` lines) and by imports:
 
 ```bash
 grep -h '^import' Sources/PinpointCore/*.swift | sort | uniq -c
 grep -l '^import PinpointCore' Sources/Pinpoint/*.swift | wc -l
 ```
 
-The first shows only system frameworks; the second reports 13 app files.
+The first shows only system frameworks; the second reports 15 app files.
 
-**Type graph and flows** were not generated by script. They came from reading the declarations listed in step 1 and the handlers cited in each doc's source ledger (for example `sed -n 123,262p Sources/Pinpoint/AppDelegate.swift`, `sed -n 28,104p Sources/Pinpoint/ScrollCaptureSession.swift`, `sed -n 205,253p Sources/PinpointCore/Agent.swift`, `sed -n 107,344p Sources/PinpointCore/ChatGPTPlan.swift`). Every class, relationship and message has a `file:line` reference next to its diagram.
+**Type graph and flows** were not generated by script. They came from reading the declarations listed in step 1 and the handlers cited in each doc's source ledger (for example `sed -n 195,338p Sources/Pinpoint/AppDelegate.swift`, `sed -n 28,104p Sources/Pinpoint/ScrollCaptureSession.swift`, `sed -n 70,267p Sources/Pinpoint/ScreenRecorder.swift`, `sed -n 205,253p Sources/PinpointCore/Agent.swift`, `sed -n 107,344p Sources/PinpointCore/ChatGPTPlan.swift`). Every class, relationship and message has a `file:line` reference next to its diagram.
 
 ## Checks and limits
 

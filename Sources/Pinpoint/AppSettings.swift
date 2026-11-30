@@ -23,6 +23,12 @@ final class AppSettings: ObservableObject {
     @Published var micUID: String { didSet { d.set(micUID, forKey: "micUID") } }
     /// Comma-separated words/phrases auto-redact always covers (client names, store names, project codes…).
     @Published var customRedactTerms: String { didSet { d.set(customRedactTerms, forKey: "customRedactTerms") } }
+    /// Seconds to count down before a screenshot or recording (0, 3, 5 or 10).
+    @Published var captureDelay: Int { didSet { d.set(captureDelay, forKey: "captureDelay") } }
+    @Published var showPointerInCaptures: Bool { didSet { d.set(showPointerInCaptures, forKey: "showPointerInCaptures") } }
+    @Published var showPointerInRecordings: Bool { didSet { d.set(showPointerInRecordings, forKey: "showPointerInRecordings") } }
+    @Published var recordSystemAudio: Bool { didSet { d.set(recordSystemAudio, forKey: "recordSystemAudio") } }
+    @Published var recordMicrophone: Bool { didSet { d.set(recordMicrophone, forKey: "recordMicrophone") } }
     var redactTerms: [String] {
         customRedactTerms.split(whereSeparator: { $0 == "," || $0 == "\n" }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.count >= 2 }
     }
@@ -54,6 +60,11 @@ final class AppSettings: ObservableObject {
         dictationSource = d.string(forKey: "dictationSource") ?? "auto"
         micUID = d.string(forKey: "micUID") ?? ""
         customRedactTerms = d.string(forKey: "customRedactTerms") ?? ""
+        captureDelay = CaptureDelay.normalized(d.integer(forKey: "captureDelay"))
+        showPointerInCaptures = d.object(forKey: "showPointerInCaptures") as? Bool ?? false
+        showPointerInRecordings = d.object(forKey: "showPointerInRecordings") as? Bool ?? true
+        recordSystemAudio = d.object(forKey: "recordSystemAudio") as? Bool ?? true
+        recordMicrophone = d.object(forKey: "recordMicrophone") as? Bool ?? false
     }
 
     private func saveProviders() {

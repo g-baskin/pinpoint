@@ -12,7 +12,7 @@ status: developing
 partial_scan: false
 last_commit_hash: "66349de"
 created: 2026-11-27
-updated: 2026-11-29
+updated: 2026-11-30
 depends_on: []
 used_by:
   - "[[AppDelegate]]"
@@ -47,7 +47,7 @@ final class HotKeyCenter {
 
 ## Called by
 
-- [[AppDelegate]] `applicationDidFinishLaunching` registers ids 1 to 5 for the four capture modes and the library (`Sources/Pinpoint/AppDelegate.swift:26-30`).
+- [[AppDelegate]] `applicationDidFinishLaunching` registers ids 1 to 8, all with Control-Shift: 1 area, 2 window, 3 full screen, 4 library (L), 5 all screens, 6 scrolling capture, 7 record area or window, 8 record full screen (`Sources/Pinpoint/AppDelegate.swift:46-54`).
 
 ## Windows
 

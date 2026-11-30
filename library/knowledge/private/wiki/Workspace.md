@@ -6,13 +6,13 @@ kind: class
 entity_type: class
 target: Pinpoint
 path: "Sources/Pinpoint/MainWindow.swift"
-lines: "5-50"
+lines: "5-52"
 language: swift
 status: developing
 partial_scan: false
-last_commit_hash: "66349de"
+last_commit_hash: "cfaed51"
 created: 2026-11-27
-updated: 2026-11-29
+updated: 2026-11-30
 depends_on:
   - "[[LibraryStore]]"
   - "[[LibraryModel]]"
@@ -63,14 +63,14 @@ final class Workspace: ObservableObject {
 ## Behaviour
 
 - `open(meta:image:)` switches to the editor; if a different capture is open it saves it first and creates a new [[EditorModel]] (`MainWindow.swift:25-30`).
-- `open(id:)` loads meta and original from [[LibraryStore]] (`MainWindow.swift:32-35`).
-- `saveCurrent()` does a full save when there are unsaved markup or crop changes, otherwise only rewrites `meta.json` (name and tags may have changed) and posts `pinpointLibraryChanged`; a failed `writeMeta` is shown in an `NSAlert` (`MainWindow.swift:37-44`).
-- Listens for `pinpointLibraryChanged` and closes the editor if its capture was deleted (`MainWindow.swift:20-22`, `:47-49`).
+- `open(id:)` opens a **screen recording** in the default video player when `LibraryStore.videoURL` finds its file, since the editor is for still images; otherwise it loads meta and original from [[LibraryStore]] (`MainWindow.swift:32-37`).
+- `saveCurrent()` does a full save when there are unsaved markup or crop changes, otherwise only rewrites `meta.json` (name and tags may have changed) and posts `pinpointLibraryChanged`; a failed `writeMeta` is shown in an `NSAlert` (`MainWindow.swift:39-46`).
+- Listens for `pinpointLibraryChanged` and closes the editor if its capture was deleted (`MainWindow.swift:20-22`, `:48-51`).
 
 ## Called by
 
-- [[AppDelegate]] owns it (`workspace`), calls `open`, `saveCurrent`, sets `mode` (`Sources/Pinpoint/AppDelegate.swift:14`, `:38`, `:239-252`).
-- [[MainWindowController]] `windowWillClose` saves (`MainWindow.swift:438`); [[MainView]] and [[TrayView]] read and switch it.
+- [[AppDelegate]] owns it (`workspace`), calls `open`, `saveCurrent`, sets `mode` (`Sources/Pinpoint/AppDelegate.swift:17`, `:70`, `:430-447`).
+- [[MainWindowController]] `windowWillClose` saves (`MainWindow.swift:457`); [[MainView]] and [[TrayView]] read and switch it.
 
 ## Windows
 
@@ -82,4 +82,4 @@ final class Workspace: ObservableObject {
 
 ## Sources
 
-- `Sources/Pinpoint/MainWindow.swift` (lines 5-50)
+- `Sources/Pinpoint/MainWindow.swift` (lines 5-52)

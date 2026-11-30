@@ -6,13 +6,13 @@ kind: struct
 entity_type: class
 target: Pinpoint
 path: "Sources/Pinpoint/MainWindow.swift"
-lines: "355-417"
+lines: "359-436"
 language: swift
 status: developing
 partial_scan: false
-last_commit_hash: "66349de"
+last_commit_hash: "cfaed51"
 created: 2026-11-27
-updated: 2026-11-29
+updated: 2026-11-30
 depends_on:
   - "[[Workspace]]"
   - "[[LibraryModel]]"
@@ -30,11 +30,11 @@ related:
   - "[[ZoomController]]"
 ---
 
-# TrayView (and ZoomControls)
+# TrayView (and PlayBadge, ZoomControls)
 
 ## Purpose
 
-The strip along the bottom of the main window: recent captures from the **library**, a search field, and zoom controls (`Sources/Pinpoint/MainWindow.swift:357`).
+The strip along the bottom of the main window: recent captures from the **library**, a search field, and zoom controls (`Sources/Pinpoint/MainWindow.swift:361`). `PlayBadge` marks **screen recordings** here and in [[LibraryView]].
 
 ## API (internal)
 
@@ -45,6 +45,10 @@ struct TrayView: View {
     let model: EditorModel?
 }
 
+struct PlayBadge: View {
+    var size: CGFloat = 30
+}
+
 struct ZoomControls: View {
     @ObservedObject var zoom: ZoomController
 }
@@ -52,12 +56,14 @@ struct ZoomControls: View {
 
 ## Behaviour
 
-- Shows up to 150 filtered thumbnails, outlining the open capture; click opens it; the context menu offers Copy Image, Copy File Path, Show in Finder and Move to Trash (`MainWindow.swift:373-396`).
-- `ZoomControls`: zoom out and in by 1.25, percent label, Fit and 100% (`MainWindow.swift:404-417`).
+- Shows up to 150 filtered thumbnails, outlining the open capture; click calls `ws.open(id:)`, which plays a recording in the default video player; the context menu offers Copy Image (Copy Preview Image for a recording), Copy File Path (the video's path for a recording, through `LibraryStore.shareURL`), Show in Finder and Move to Trash (`MainWindow.swift:377-397`).
+- A recording gets a 20 pt `PlayBadge` and the tooltip "<name> (recording)" (`MainWindow.swift:386`, `:389`).
+- `PlayBadge`: a white `play.fill` symbol on a 60% black circle, sized from `size`, with the accessibility label "Recording" (`MainWindow.swift:410-421`).
+- `ZoomControls`: zoom out and in by 1.25, percent label, Fit and 100% (`MainWindow.swift:423-436`).
 
 ## Called by
 
-- `EditorBody` and `EmptyEditor` in [[MainView]] (`MainWindow.swift:203`, `:220`).
+- `EditorBody` and `EmptyEditor` in [[MainView]] (`MainWindow.swift:207`, `:224`). `PlayBadge` is also used by [[LibraryView]] (`Sources/Pinpoint/LibraryView.swift:180`).
 
 ## Windows
 
@@ -69,4 +75,4 @@ The recent-captures strip in `windows/src/Pinpoint.App/MainWindow.cs:443-514`.
 
 ## Sources
 
-- `Sources/Pinpoint/MainWindow.swift` (lines 355-417)
+- `Sources/Pinpoint/MainWindow.swift` (lines 359-436)

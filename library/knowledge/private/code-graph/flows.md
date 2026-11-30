@@ -1,8 +1,8 @@
-# Flows: Capture, Scrolling Capture, Agent Edit and ChatGPT Sign-In
+# Flows: Capture, Scrolling Capture, Agent Edit, ChatGPT Sign-In and Screen Recording
 
 > Category: Code Graph | Version: 1.0 | Date: November 2026 | Status: Active
 
-For contributors debugging or extending a user journey; traces three journeys call by call through the source with their guards, branches and failure paths.
+For contributors debugging or extending a user journey; traces five journeys call by call through the source with their guards, branches and failure paths.
 
 **Related:**
 - [`module-graph.md`](module-graph.md)
@@ -11,16 +11,17 @@ For contributors debugging or extending a user journey; traces three journeys ca
 - [`windows-graph.md`](windows-graph.md) (the Windows app)
 - [`../architecture/ADR-1-library-folder-per-capture.md`](../architecture/ADR-1-library-folder-per-capture.md)
 - [`../architecture/ADR-3-chatgpt-app-registration-name.md`](../architecture/ADR-3-chatgpt-app-registration-name.md)
+- [`../capture/capture-pipeline.md`](../capture/capture-pipeline.md)
 
 ---
 
 ## Why this exists
 
-The type and module graphs say what can call what. These sequence diagrams say what actually happens, in order, for the four journeys people most often ask about. Each was traced by reading the handlers, not by running the app; line numbers point at the code each step comes from. Solid arrows are calls, dashed arrows are returned values, `alt` blocks are mutually exclusive branches and `opt` blocks are optional steps. Nothing here runs in parallel unless it says `Task.detached`.
+The type and module graphs say what can call what. These sequence diagrams say what actually happens, in order, for the five journeys people most often ask about. Each was traced by reading the handlers, not by running the app; line numbers point at the code each step comes from. Solid arrows are calls, dashed arrows are returned values, `alt` blocks are mutually exclusive branches and `opt` blocks are optional steps. Nothing here runs in parallel unless it says `Task.detached`.
 
 ## 1. Capture: hotkey to saved library entry
 
-This diagram follows **Control+Shift+1** (area or window mode). The full-screen and all-screens modes skip the overlay and go straight to `finishCapture`, which the first `alt` shows. The capture is on disk (`original.png`, `thumb.jpg`, `meta.json` in its own folder, per ADR-1) before the editor opens; OCR naming and AI tags arrive later from a detached task and rewrite `meta.json`.
+This diagram follows **Control+Shift+1** (area or window mode). The full-screen and all-screens modes skip the overlay and go straight to `finishCapture`, which the second `alt` shows. When a capture delay is set, the countdown runs before the screen under the mouse and the window list are read. The capture is on disk (`original.png`, `thumb.jpg`, `meta.json` in its own folder, per ADR-1) before the editor opens; OCR naming and AI tags arrive later from a detached task and rewrite `meta.json`.
 
 ```mermaid
 sequenceDiagram
@@ -37,8 +38,14 @@ sequenceDiagram
 
     user->>hotKeys: Control+Shift+1
     hotKeys->>appDelegate: handler on main queue, capture(.area)
-    alt capturing is already true
-        appDelegate-->>user: return, nothing happens
+    alt a countdown is running, a scrolling session exists, or capturing is already true
+        appDelegate-->>user: cancel the countdown or return, nothing new starts
+    end
+    opt captureDelay above 0
+        appDelegate->>appDelegate: await Countdown.run(seconds, screen under mouse)
+        alt cancelled with Esc, a click or another shortcut
+            appDelegate-->>user: capturing = false, end
+        end
     end
     appDelegate->>captureService: screenUnderMouse(), visibleWindows()
     alt mode is screen or allScreens
@@ -97,17 +104,17 @@ Source ledger:
 
 | Step | Evidence |
 |---|---|
-| Hotkey registration and dispatch | `Sources/Pinpoint/AppDelegate.swift:27-32`, `Sources/Pinpoint/HotKeys.swift:11-17`, `:20-32` |
-| Re-entry guard, screen and window lists | `AppDelegate.swift:123-131` |
-| Screen and all-screens shortcut | `AppDelegate.swift:134-141` |
-| Freeze every display, build overlays | `AppDelegate.swift:142-157` |
-| Errors and permission help | `AppDelegate.swift:158-162`, `Sources/Pinpoint/CaptureService.swift:29-55` |
-| Selection handling | `AppDelegate.swift:166-188`, `Sources/Pinpoint/SelectionOverlay.swift:4-10` |
-| Save to library and notify | `AppDelegate.swift:205-210`, `Sources/PinpointCore/Library.swift:57-64`, `:78-86` |
-| Copy, open editor, auto-redact | `AppDelegate.swift:211-215`, `:221-225`, `:269-273`, `Sources/Pinpoint/MainWindow.swift:25-30`, `Sources/Pinpoint/EditorModel.swift:136-147`, `:271-285` |
-| Background naming and tagging | `AppDelegate.swift:228-262` |
+| Hotkey registration and dispatch | `Sources/Pinpoint/AppDelegate.swift:47-53`, `Sources/Pinpoint/HotKeys.swift:11-17`, `:20-32` |
+| Re-entry guards, capture delay, screen and window lists | `AppDelegate.swift:195-224`, `Sources/Pinpoint/Countdown.swift:14-29` |
+| Screen and all-screens shortcut | `AppDelegate.swift:226-233` |
+| Freeze every display, build overlays | `AppDelegate.swift:234-249` |
+| Errors and permission help | `AppDelegate.swift:250-254`, `Sources/Pinpoint/CaptureService.swift:29-55` |
+| Selection handling | `AppDelegate.swift:258-289`, `Sources/Pinpoint/SelectionOverlay.swift:4-10` |
+| Save to library and notify | `AppDelegate.swift:308-313`, `Sources/PinpointCore/Library.swift:69-76`, `:90-99` |
+| Copy, open editor, auto-redact | `AppDelegate.swift:314-319`, `:378-382`, `:430-434`, `Sources/Pinpoint/MainWindow.swift:25-30`, `Sources/Pinpoint/EditorModel.swift:136-147`, `:271-285` |
+| Background naming and tagging | `AppDelegate.swift:385-424` |
 
-Who hears `.pinpointLibraryChanged`: `LibraryModel` reloads its list (`Sources/Pinpoint/LibraryView.swift:19-21`) and `Workspace` closes the editor if its capture was deleted (`MainWindow.swift:20-22`, `:47-49`). A failure in `create` shows an alert and nothing is saved (`AppDelegate.swift:218`). In the background task, an OCR failure is still absorbed with `try?` (empty analysis); a failed `makeClient`, AI naming call or final `writeMeta` is logged with `PinpointLog` (`AppDelegate.swift:233`, `:245`, `:258-259`). The capture keeps its offline or placeholder name when AI naming fails. `openImage` collects unreadable or uncreatable files and shows one error alert listing them (`AppDelegate.swift:292-309`).
+Who hears `.pinpointLibraryChanged`: `LibraryModel` reloads its list (`Sources/Pinpoint/LibraryView.swift:19-21`) and `Workspace` closes the editor if its capture was deleted (`MainWindow.swift:20-22`, `:49-51`). A failure in `create` shows an alert and nothing is saved (`AppDelegate.swift:321`). In the background task, an OCR failure is still absorbed with `try?` (empty analysis); a failed `makeClient`, AI naming call or final `writeMeta` is logged with `PinpointLog` (`AppDelegate.swift:390`, `:406`, `:419-420`). The capture keeps its offline or placeholder name when AI naming fails. `openImage` collects unreadable or uncreatable files and shows one error alert listing them (`AppDelegate.swift:459-469`).
 
 ## 2. Scrolling capture: pick an area, scroll, stitch
 
@@ -165,18 +172,18 @@ Source ledger:
 
 | Step | Evidence |
 |---|---|
-| Shortcut, menu items, Done-by-shortcut guard | `Sources/Pinpoint/AppDelegate.swift:31`, `:67`, `:95`, `:115`, `:123-126` |
-| Overlay in scrolling mode, S key, toolbar button | `Sources/Pinpoint/SelectionOverlay.swift:8`, `:18`, `:70-76`, `:93-94`, `:311-325`, `:378` |
-| Pixel rect to points, session start and errors | `AppDelegate.swift:184-203` |
+| Shortcut, menu items, Done-by-shortcut guard | `Sources/Pinpoint/AppDelegate.swift:51`, `:108`, `:154`, `:176`, `:206-208` |
+| Overlay in scrolling mode, S key, toolbar button | `Sources/Pinpoint/SelectionOverlay.swift:8`, `:19`, `:71-79`, `:95-101`, `:324-337`, `:391` |
+| Pixel rect to points, session start and errors | `AppDelegate.swift:285-306` |
 | First frame, filter without Pinpoint, `sourceRect` | `Sources/Pinpoint/ScrollCaptureSession.swift:34-49` |
 | Outline, panel, re-activate previous app | `ScrollCaptureSession.swift:50-53`, `:112-142` |
 | Capture loop and detached stitching | `ScrollCaptureSession.swift:54-68` |
 | Step messages | `ScrollCaptureSession.swift:91-104` |
-| Finish and cancel | `ScrollCaptureSession.swift:72-89`, `AppDelegate.swift:191-195` |
+| Finish and cancel | `ScrollCaptureSession.swift:72-89`, `AppDelegate.swift:292-296` |
 | Matching and committing rows | `Sources/PinpointCore/ScrollStitcher.swift:46-99`, `:109-118` |
 | Final image with sticky footer | `ScrollStitcher.swift:101-107` |
 
-While a session is running, `capture(_:)` ignores every other capture request, so the stills modes wait until it ends (`AppDelegate.swift:124-125`). A frame that fails to capture pauses with a warning in the panel and the loop keeps trying (`ScrollCaptureSession.swift:62-65`). `lostTrack` leaves the stitched result as it was; scrolling back up to content the stitcher has already seen lets it pick up again.
+While a session is running, `capture(_:)` ignores every other capture request, so the stills modes wait until it ends (`AppDelegate.swift:206-207`). A frame that fails to capture pauses with a warning in the panel and the loop keeps trying (`ScrollCaptureSession.swift:62-65`). `lostTrack` leaves the stitched result as it was; scrolling back up to content the stitcher has already seen lets it pick up again.
 
 ## 3. Agent edit: prompt to undoable markup
 
@@ -347,6 +354,93 @@ Source ledger:
 | Auto model, token refresh, request | `ChatGPTPlan.swift:453-468`, `:198-229`, `:466-495`, `:560-564` |
 
 A concurrent refresh is shared: `accessToken()` reuses one in-flight `refreshTask` under a lock (`ChatGPTPlan.swift:201-208`). A failed refresh surfaces as "Your ChatGPT sign-in expired" and does not clear the stored credentials (`ChatGPTPlan.swift:225-227`). The JWT is decoded without a signature check, as its doc comment states (`ChatGPTPlan.swift:70-78`).
+
+## 5. Screen recording: pick, record, stop, import
+
+This diagram follows **Control+Shift+6** on macOS 15 or later, with a capture delay set and the user stopping from the menu bar. Control+Shift+7 skips the overlay and calls `startRecording(.screen(...))` directly. The picker is the frozen-screen overlay from flow 1 with `recording: true`; after the pick the live screen is recorded by ScreenCaptureKit, which writes the `.mp4` itself. Every way a recording ends (stop, stream error, recording failure, quit) runs the same `finish(_:)`.
+
+```mermaid
+sequenceDiagram
+    actor user as User
+    participant appDelegate as AppDelegate
+    participant overlay as SelectionOverlay
+    participant controller as RecordingController
+    participant countdown as Countdown
+    participant captureService as CaptureService
+    participant recorder as ScreenRecorder
+    participant scKit as SCStream and SCRecordingOutput
+    participant store as LibraryStore
+
+    user->>appDelegate: Control+Shift+6, capture(.recordArea)
+    alt countdown running
+        appDelegate->>countdown: cancel(), nothing new starts
+    else recorder state is recording
+        appDelegate->>controller: stop(), see the finish part below
+    else starting or finishing, scrolling session, or capturing
+        appDelegate-->>user: ignored
+    end
+    appDelegate->>overlay: init(..., recording: true) on every frozen screen
+    user->>overlay: drag an area, click a window, or full screen
+    overlay-->>appDelegate: completion(.region or .window)
+    appDelegate->>appDelegate: handleSelection, capturing = false, startRecording(.area or .window)
+    appDelegate->>controller: record(target, app, delay)
+    controller->>controller: state = countdown
+    controller->>countdown: run(delay, target.screen)
+    alt cancelled
+        countdown-->>controller: false, state = idle
+    end
+    countdown-->>controller: true
+    controller->>controller: state = starting, check microphone access if enabled
+    controller->>captureService: recordingSetup(target, options)
+    captureService-->>controller: filter, config, even pixel size
+    controller->>recorder: init(filter, config, temp url), start()
+    recorder->>scKit: addStreamOutput, addRecordingOutput(mp4, H.264), startCapture()
+    alt setup or start throws
+        controller->>controller: reset, remove temp folder, state = idle
+        controller-->>user: permission help or error alert
+    end
+    controller->>controller: startedAt = now, state = recording
+    controller-->>appDelegate: onChange, red icon, elapsed time, Stop Recording item
+    user->>appDelegate: Stop Recording, or Control+Shift+6 or 7 again
+    appDelegate->>controller: stop(), finish(.user)
+    controller->>controller: state = finishing (later finish calls ignored)
+    controller->>recorder: stop(), stopCapture()
+    scKit-->>recorder: recordingOutputDidFinishRecording
+    recorder-->>controller: recorderFileFinished() on MainActor (or 5 s timeout)
+    controller->>controller: isPlayable(url): video track with duration above 0
+    alt playable
+        controller->>controller: posterFrame(url) at 0 or 0.5 s
+        controller->>store: createRecording(movingVideoAt, poster, width, height, name, app)
+        store->>store: build .staging-uuid folder, then rename to the capture folder
+        store-->>controller: CaptureMeta with video = recording.mp4
+    end
+    controller->>controller: reset, state = idle
+    controller-->>appDelegate: onImported(meta, poster), or an alert
+    appDelegate->>appDelegate: post .pinpointLibraryChanged, open the video if openEditorAfterCapture
+    opt real poster frame
+        appDelegate->>appDelegate: postProcess(meta, poster), as in flow 1
+    end
+```
+
+Source ledger:
+
+| Step | Evidence |
+|---|---|
+| Shortcuts, menu items, macOS 14 handling | `Sources/Pinpoint/AppDelegate.swift:52-53`, `:110-114`, `:155-156`, `:177-178`, `:199` |
+| Countdown and recorder guards in `capture(_:)` | `AppDelegate.swift:197-212` |
+| Overlay in recording mode | `AppDelegate.swift:239`, `Sources/Pinpoint/SelectionOverlay.swift:101`, `:204-207`, `:261-264`, `:390-391` |
+| Pick to recording target | `AppDelegate.swift:261-268`, `:326-331` |
+| State machine and countdown | `Sources/Pinpoint/ScreenRecorder.swift:71-74`, `:93-101` |
+| Microphone check, temp file, setup, start | `ScreenRecorder.swift:101-117`, `Sources/Pinpoint/CaptureService.swift:164-204` |
+| Stream, recording output and callbacks | `ScreenRecorder.swift:25-65` |
+| Start failure and move to recording | `ScreenRecorder.swift:118-137` |
+| Menu bar icon, elapsed time, Stop item | `AppDelegate.swift:96-103`, `:179-181`, `:341-376` |
+| Finish, playable check, poster, import, alerts | `ScreenRecorder.swift:169-204`, `:251-267` |
+| Staged import into the library | `Sources/PinpointCore/Library.swift:106-133` |
+| After import | `AppDelegate.swift:334-338`, `:398-401` |
+| Quit during a recording | `AppDelegate.swift:62-67`, `ScreenRecorder.swift:143-150` |
+
+A stream error or recording failure during `recording` calls `finish(.failed)` without stopping the stream again; a partial file that `isPlayable` accepts is saved and a notice says the recording stopped early. While `finishing`, a stream error only ends the wait for the file (`ScreenRecorder.swift:152-159`). On quit, `applicationShouldTerminate` returns `.terminateLater`, `stopForQuit` runs `finish(.quit)` (or waits for a start in progress), then replies; a quit never shows an alert. `createRecording` moves the video back and removes the staging folder if any write fails, so the library never shows a half-made capture (`Library.swift:126-131`).
 
 ## What these flows leave out
 

@@ -306,3 +306,95 @@ final class AccountIDTests: XCTestCase {
         XCTAssertEqual(m.filter { $0.kind == .custom }.count, 2)
     }
 }
+
+final class RecordingTests: XCTestCase {
+    private func tempStore() -> (LibraryStore, URL) {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pinpoint-rec-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        return (LibraryStore(root: dir), dir)
+    }
+
+    private func fakeVideo(bytes: Int = 64) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("pinpoint-rec-src-\(UUID().uuidString).mp4")
+        try Data(repeating: 7, count: bytes).write(to: url)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    private func entries(_ dir: URL) -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).sorted()
+    }
+
+    func testSourceRectConvertsPixelsToPoints() {
+        XCTAssertEqual(RecordingGeometry.sourceRect(pixelRect: CGRect(x: 200, y: 100, width: 800, height: 600), scale: 2),
+                       CGRect(x: 100, y: 50, width: 400, height: 300))
+        XCTAssertEqual(RecordingGeometry.sourceRect(pixelRect: CGRect(x: 10, y: 20, width: 30, height: 40), scale: 1),
+                       CGRect(x: 10, y: 20, width: 30, height: 40))
+    }
+
+    func testEvenPixelSize() {
+        XCTAssertTrue(RecordingGeometry.evenPixelSize(width: 801, height: 600.7) == (800, 600))
+        XCTAssertTrue(RecordingGeometry.evenPixelSize(width: 1, height: .nan) == (2, 2))
+        XCTAssertTrue(RecordingGeometry.evenPixelSize(width: 3024, height: 1964) == (3024, 1964))
+    }
+
+    func testFileNameAndDelayOptions() {
+        let d = Date(timeIntervalSince1970: 0)
+        XCTAssertEqual(RecordingGeometry.fileName(date: d, timeZone: TimeZone(identifier: "UTC")!), "Recording 1970-01-01 at 00.00.00.mp4")
+        XCTAssertEqual(CaptureDelay.options, [0, 3, 5, 10])
+        XCTAssertEqual(CaptureDelay.normalized(7), 0)
+        XCTAssertEqual(CaptureDelay.normalized(5), 5)
+    }
+
+    func testOldMetaWithoutVideoStillDecodes() throws {
+        let m = CaptureMeta(name: "Old", width: 10, height: 10)
+        var obj = try JSONSerialization.jsonObject(with: LibraryStore.encoder.encode(m)) as! [String: Any]
+        obj.removeValue(forKey: "video")
+        let back = try LibraryStore.decoder.decode(CaptureMeta.self, from: JSONSerialization.data(withJSONObject: obj))
+        XCTAssertNil(back.video)
+        XCTAssertFalse(back.isRecording)
+    }
+
+    func testCreateRecordingMovesVideoAndWritesPoster() throws {
+        let (store, dir) = tempStore()
+        let src = try fakeVideo()
+        let meta = try store.createRecording(movingVideoAt: src, poster: makeImage(width: 320, height: 200), width: 640, height: 400,
+                                             name: "Demo", sourceApp: "Finder")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: src.path))
+        XCTAssertEqual(meta.video, "recording.mp4")
+        XCTAssertEqual(meta.width, 320)
+        XCTAssertNotNil(store.original(meta.id))
+        XCTAssertNotNil(ImageFiles.load(store.thumbURL(meta.id)))
+        XCTAssertEqual(store.meta(meta.id)?.video, "recording.mp4")
+        XCTAssertEqual(store.videoURL(meta.id)?.lastPathComponent, "recording.mp4")
+        XCTAssertEqual(store.loadAll().map(\.id), [meta.id])
+        XCTAssertEqual(entries(dir), [meta.id.uuidString])
+    }
+
+    func testCreateRecordingWithoutPosterWritesPlaceholder() throws {
+        let (store, _) = tempStore()
+        let meta = try store.createRecording(movingVideoAt: try fakeVideo(), poster: nil, width: 640, height: 400)
+        let original = try XCTUnwrap(store.original(meta.id))
+        XCTAssertEqual(original.width, 640)
+        XCTAssertEqual(original.height, 400)
+        XCTAssertNotNil(ImageFiles.load(store.thumbURL(meta.id)))
+    }
+
+    func testCreateRecordingRejectsMissingOrEmptySource() throws {
+        let (store, dir) = tempStore()
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("pinpoint-none-\(UUID().uuidString).mp4")
+        XCTAssertThrowsError(try store.createRecording(movingVideoAt: missing, poster: nil, width: 10, height: 10))
+        XCTAssertThrowsError(try store.createRecording(movingVideoAt: try fakeVideo(bytes: 0), poster: nil, width: 10, height: 10))
+        XCTAssertEqual(entries(dir), [])
+        XCTAssertTrue(store.loadAll().isEmpty)
+    }
+
+    func testShareURLPicksVideoForRecordings() throws {
+        let (store, _) = tempStore()
+        let shot = try store.create(image: makeImage(width: 50, height: 50))
+        let rec = try store.createRecording(movingVideoAt: try fakeVideo(), poster: nil, width: 20, height: 20)
+        XCTAssertEqual(store.shareURL(shot.id), store.originalURL(shot.id))
+        XCTAssertNil(store.videoURL(shot.id))
+        XCTAssertEqual(store.shareURL(rec.id).lastPathComponent, "recording.mp4")
+    }
+}

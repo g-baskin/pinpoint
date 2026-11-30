@@ -17,7 +17,7 @@ For contributors changing the data model, the editor or the AI layer; shows who 
 
 ## Why this exists
 
-Pinpoint has about a hundred declared types, but a small set carries the design: one capture record (`CaptureMeta`) that holds its markup (`Annotation`), an editor model that turns user and agent actions into undoable changes, and a provider-neutral `LLMClient` protocol with four implementations. The two class diagrams below cover those types only. Fields and methods are trimmed to the ones that explain a relationship; every listed member exists in the cited file.
+Pinpoint has about a hundred declared types, but a small set carries the design: one capture record (`CaptureMeta`) that holds its markup (`Annotation`) and, for a screen recording, the name of its video file, an editor model that turns user and agent actions into undoable changes, and a provider-neutral `LLMClient` protocol with four implementations. The two class diagrams below cover those types only. Fields and methods are trimmed to the ones that explain a relationship; every listed member exists in the cited file.
 
 Arrow meanings, using Mermaid class notation:
 
@@ -31,7 +31,7 @@ Arrow meanings, using Mermaid class notation:
 
 ## Diagram 1: capture data, editor and app ownership
 
-The app delegate owns the single `LibraryStore` and the `Workspace`, which in turn owns the library list model and at most one open `EditorModel`. The editor copies a capture's annotations out of `CaptureMeta`, edits them with an undo stack, and writes them back on save. A scrolling capture is a short-lived `ScrollCaptureSession` the delegate holds while it runs, which feeds frames to a core `ScrollStitcher`. 23 classes, 30 relationships.
+The app delegate owns the single `LibraryStore` and the `Workspace`, which in turn owns the library list model and at most one open `EditorModel`. The editor copies a capture's annotations out of `CaptureMeta`, edits them with an undo stack, and writes them back on save. A scrolling capture is a short-lived `ScrollCaptureSession` the delegate holds while it runs, which feeds frames to a core `ScrollStitcher`. A screen recording is driven by one long-lived `RecordingController` (macOS 15 and later), which owns at most one `ScreenRecorder` at a time and imports the finished file into the same `LibraryStore`. 29 classes, 42 relationships.
 
 ```mermaid
 classDiagram
@@ -42,7 +42,11 @@ classDiagram
         -mainWindow: MainWindowController?
         -overlays: SelectionOverlay[]
         -scrollSession: ScrollCaptureSession?
+        -recordingBox: AnyObject?
         +capture(mode)
+        +applicationShouldTerminate(sender)
+        -startRecording(target, app)
+        -updateRecordingUI()
         -startScrolling(rect, screen, app, frontRunning)
         -finishCapture(image, app)
         -postProcess(meta, image)
@@ -113,6 +117,9 @@ classDiagram
     class LibraryStore {
         +root: URL
         +create(image, name, sourceApp) CaptureMeta
+        +createRecording(movingVideoAt, poster, width, height, name, sourceApp) CaptureMeta
+        +videoURL(id) URL?
+        +shareURL(id) URL
         +save(meta, rendered)
         +writeMeta(meta)
         +meta(id) CaptureMeta?
@@ -126,6 +133,8 @@ classDiagram
         +annotations: Annotation[]
         +crop: CGRect?
         +aiNamed: Bool
+        +video: String?
+        +isRecording: Bool
     }
     class Annotation {
         +id: UUID
@@ -180,6 +189,7 @@ classDiagram
         <<enumeration>>
         +captureScreen(screen) CGImage
         +captureWindow(id, scale) CGImage
+        +recordingSetup(target, options) filter, config, width, height
         +visibleWindows() WindowInfo[]
         +displayID(screen) CGDirectDisplayID
     }
@@ -206,6 +216,54 @@ classDiagram
         added
         lostTrack
         full
+    }
+    class RecordingController {
+        +state: State
+        +startedAt: Date?
+        -recorder: ScreenRecorder?
+        -library: LibraryStore
+        +holdsRecording: Bool
+        +record(target, app, delay)
+        +stop()
+        +stopForQuit(done)
+        +finish(reason)
+    }
+    class State {
+        <<enumeration>>
+        idle
+        countdown
+        starting
+        recording
+        finishing
+    }
+    class ScreenRecorder {
+        +url: URL
+        +width: Int
+        +height: Int
+        -stream: SCStream?
+        -controller: RecordingController? weak
+        +start()
+        +stop()
+    }
+    class RecordTarget {
+        <<enumeration>>
+        area
+        window
+        screen
+        +screen: NSScreen
+    }
+    class Countdown {
+        <<enumeration>>
+        +isRunning: Bool
+        +run(seconds, screen) Bool
+        +cancel()
+    }
+    class RecordingGeometry {
+        <<enumeration>>
+        +sourceRect(pixelRect, scale) CGRect
+        +evenPixelSize(width, height)
+        +fileName(date) String
+        +placeholderPoster(width, height) CGImage?
     }
 
     AppDelegate *-- LibraryStore : library
@@ -238,11 +296,25 @@ classDiagram
     ScrollCaptureSession ..> CaptureService : displayID()
     ScrollCaptureSession ..> Step : show(step)
     ScrollStitcher ..> Step : add()
+    AppDelegate o-- RecordingController : recordingBox
+    AppDelegate ..> Countdown : capture()
+    RecordingController --> State : state
+    RecordingController o-- ScreenRecorder : recorder
+    RecordingController --> LibraryStore : library
+    RecordingController ..> RecordTarget : record()
+    RecordingController ..> CaptureService : recordingSetup()
+    RecordingController ..> Countdown : record()
+    ScreenRecorder --> RecordingController : weak controller
+    RecordTarget --> WindowInfo : window case
+    CaptureService ..> RecordingGeometry : recordingSetup()
+    LibraryStore ..> RecordingGeometry : placeholderPoster
 ```
 
-Sources: `AppDelegate` at `Sources/Pinpoint/AppDelegate.swift:9-19`; `Workspace` and `MainWindowController` at `Sources/Pinpoint/MainWindow.swift:7-13` and `:420-421`; `LibraryModel` at `Sources/Pinpoint/LibraryView.swift:6-8`; `EditorModel`, `Tool`, `LogEntry` at `Sources/Pinpoint/EditorModel.swift:6-70` and `:127-134`; `CanvasView` and `ZoomController` at `Sources/Pinpoint/CanvasView.swift:7-8` and `:293`; `QuickStyle` at `Sources/Pinpoint/QuickStyles.swift:5-7`; `SelectionResult` and `SelectionOverlay` at `Sources/Pinpoint/SelectionOverlay.swift:4-16`; `ScrollCaptureSession` at `Sources/Pinpoint/ScrollCaptureSession.swift:8-31`; `ScrollStitcher` and its nested `Step` and `Options` at `Sources/PinpointCore/ScrollStitcher.swift:6-46`; `WindowInfo` and `CaptureService` at `Sources/Pinpoint/CaptureService.swift:5-25`; `CaptureMeta` and `LibraryStore` at `Sources/PinpointCore/Library.swift:6-31`; `RGBA`, `AnnotationKind`, `Annotation` at `Sources/PinpointCore/Annotation.swift:5-58`; `Analysis` at `Sources/PinpointCore/Analyzer.swift:11-13`.
+Sources: `AppDelegate` at `Sources/Pinpoint/AppDelegate.swift:11-39`; `Workspace` and `MainWindowController` at `Sources/Pinpoint/MainWindow.swift:7-13` and `:439-440`; `LibraryModel` at `Sources/Pinpoint/LibraryView.swift:6-8`; `EditorModel`, `Tool`, `LogEntry` at `Sources/Pinpoint/EditorModel.swift:6-70` and `:127-134`; `CanvasView` and `ZoomController` at `Sources/Pinpoint/CanvasView.swift:7-8` and `:293`; `QuickStyle` at `Sources/Pinpoint/QuickStyles.swift:5-7`; `SelectionResult` and `SelectionOverlay` at `Sources/Pinpoint/SelectionOverlay.swift:4-17`; `ScrollCaptureSession` at `Sources/Pinpoint/ScrollCaptureSession.swift:8-31`; `ScrollStitcher` and its nested `Step` and `Options` at `Sources/PinpointCore/ScrollStitcher.swift:6-46`; `WindowInfo` and `CaptureService` at `Sources/Pinpoint/CaptureService.swift:6-26`, `RecordTarget` and `recordingSetup` at `CaptureService.swift:148-204`; `CaptureMeta` and `LibraryStore` at `Sources/PinpointCore/Library.swift:6-42`, `createRecording`, `videoURL` and `shareURL` at `Library.swift:106-163`; `ScreenRecorder` at `Sources/Pinpoint/ScreenRecorder.swift:9-65`; `RecordingController` and its nested `State` at `ScreenRecorder.swift:70-93`; `Countdown` at `Sources/Pinpoint/Countdown.swift:5-45`; `RecordingGeometry` at `Sources/PinpointCore/Recording.swift:5-41`; `RGBA`, `AnnotationKind`, `Annotation` at `Sources/PinpointCore/Annotation.swift:5-58`; `Analysis` at `Sources/PinpointCore/Analyzer.swift:11-13`.
 
 `Tool` is an app-side editor tool, not part of the stored format. Its `kind` property maps to `AnnotationKind` by raw value (`EditorModel.swift:34`), so `select`, `crop` map to `nil` and every other tool maps to the kind with the same name. `CaptureMeta` is what `LibraryStore` encodes to `meta.json` (`Library.swift:78-81`); the editor's undo stack holds `([Annotation], CGRect?)` pairs (`EditorModel.swift:132-133`) and is never persisted. `Step` is `ScrollStitcher.Step`, nested in the stitcher; `ScrollStitcher` is `@unchecked Sendable` so the session can call `add` from a detached task, and only one task calls it at a time (`ScrollCaptureSession.swift:55-60`).
+
+The recording types need macOS 15, and a stored property can't carry an availability check, so `AppDelegate` keeps the controller in `recordingBox: AnyObject?` and casts it back through a computed `recorder` property that creates it on first use (`AppDelegate.swift:23-39`). The controller's callbacks (`onChange`, `onImported`, `onNotice`, `onError`) point back at the delegate, which redraws the menu bar item and shows alerts; those closures are not drawn as arrows. `State` is `RecordingController.State`, the state machine described in [`../capture/capture-pipeline.md`](../capture/capture-pipeline.md#screen-recording). `RecordTarget` is `CaptureService.RecordTarget`, nested in the service; its `window` case carries a `WindowInfo`. `ScreenRecorder` is `@unchecked Sendable` because ScreenCaptureKit calls it on its own queues; every callback hops to the main actor before it touches the controller (`ScreenRecorder.swift:48-64`). `CaptureMeta.video` is optional, so `meta.json` files written before recordings existed still decode; `isRecording` is true when it is set (`Library.swift:21`, `:32`). `CaptureDelay`, the list of countdown lengths in `Recording.swift:44-51`, is a stateless helper and is left out.
 
 ## Diagram 2: AI providers, the edit agent and analysis
 

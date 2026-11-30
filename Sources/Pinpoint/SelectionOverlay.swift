@@ -10,12 +10,13 @@ enum SelectionResult {
 }
 
 /// Full-screen overlay over a frozen screenshot. Drag = region; click = window; edge/F/Return = whole screen; A = all screens;
-/// S = scrolling capture of the next pick; Esc or right-click = cancel.
+/// S = scrolling capture of the next pick; Esc or right-click = cancel. In recording mode the pick becomes the recorded area
+/// and scrolling / all-screens are hidden.
 final class SelectionOverlay: NSWindow {
     private var completion: ((SelectionResult) -> Void)?
     let targetScreen: NSScreen
 
-    init(screen: NSScreen, frozen: CGImage, windows: [WindowInfo], preferWindow: Bool, scrolling: Bool = false, completion: @escaping (SelectionResult) -> Void) {
+    init(screen: NSScreen, frozen: CGImage, windows: [WindowInfo], preferWindow: Bool, scrolling: Bool = false, recording: Bool = false, completion: @escaping (SelectionResult) -> Void) {
         self.completion = completion
         self.targetScreen = screen
         super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -27,7 +28,7 @@ final class SelectionOverlay: NSWindow {
         isReleasedWhenClosed = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         let view = SelectionView(frame: CGRect(origin: .zero, size: screen.frame.size), screen: screen, frozen: frozen,
-                                 windows: windows, preferWindow: preferWindow, scrolling: scrolling)
+                                 windows: windows, preferWindow: preferWindow, scrolling: scrolling, recording: recording)
         view.onFinish = { [weak self] r in self?.finish(r) }
         contentView = view
         setFrame(screen.frame, display: true)
@@ -61,6 +62,7 @@ private final class SelectionView: NSView {
     let image: NSImage
     let windows: [WindowInfo]
     let preferWindow: Bool
+    let recording: Bool
     let pxScale: CGFloat
     var onFinish: ((SelectionResult) -> Void)?
 
@@ -93,9 +95,10 @@ private final class SelectionView: NSView {
     /// The next pick starts a scrolling capture instead of a still one.
     private var scrollMode: Bool
 
-    init(frame: CGRect, screen: NSScreen, frozen: CGImage, windows: [WindowInfo], preferWindow: Bool, scrolling: Bool) {
+    init(frame: CGRect, screen: NSScreen, frozen: CGImage, windows: [WindowInfo], preferWindow: Bool, scrolling: Bool, recording: Bool) {
         self.screen = screen; self.frozen = frozen; self.windows = windows; self.preferWindow = preferWindow
-        self.scrollMode = scrolling
+        self.recording = recording
+        self.scrollMode = scrolling && !recording
         self.image = NSImage(cgImage: frozen, size: frame.size)
         self.pxScale = CGFloat(frozen.width) / frame.width
         super.init(frame: frame)
@@ -198,15 +201,21 @@ private final class SelectionView: NSView {
     private static let labelFont: NSFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
     private static let buttonFont: NSFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
 
+    /// Recording has no scrolling or all-screens mode.
+    private var buttons: [ToolButton] {
+        recording ? [.fullScreen, .cancel] : ToolButton.allCases
+    }
+
     /// Bottom-centre toolbar on every screen.
     private func toolbarRects() -> [(ToolButton, CGRect)] {
         let h: CGFloat = 34, gap: CGFloat = 8
-        let widths = ToolButton.allCases.map { ($0.title as NSString).size(withAttributes: [.font: Self.buttonFont]).width + 28 }
+        let buttons = self.buttons
+        let widths = buttons.map { ($0.title as NSString).size(withAttributes: [.font: Self.buttonFont]).width + 28 }
         let total = widths.reduce(0, +) + gap * CGFloat(widths.count - 1)
         var x = bounds.midX - total / 2
         let y = bounds.maxY - h - 46
         var out: [(ToolButton, CGRect)] = []
-        for (b, w) in zip(ToolButton.allCases, widths) { out.append((b, CGRect(x: x, y: y, width: w, height: h))); x += w + gap }
+        for (b, w) in zip(buttons, widths) { out.append((b, CGRect(x: x, y: y, width: w, height: h))); x += w + gap }
         return out
     }
 
@@ -238,7 +247,7 @@ private final class SelectionView: NSView {
                 switch h {
                 case .window(let w, _): label = "\(w.owner)\(w.title.isEmpty ? "" : " — " + w.title)   " + label + (preferWindow ? "" : "   Scroll down for panels")
                 case .part(let w, _, let i, let n): label = "Part of \(w.owner) · \(label) · level \(i) of \(n)   Scroll up = bigger, down = smaller"
-                case .screen: label = "Whole screen · \(screenInfo)   Click to capture"
+                case .screen: label = "Whole screen · \(screenInfo)   Click to \(recording ? "record" : "capture")"
                 }
             }
             let at = s == bounds ? CGPoint(x: bounds.midX - 160, y: bounds.midY - 14)
@@ -247,6 +256,10 @@ private final class SelectionView: NSView {
         }
         if dragStart == nil && scrollMode {
             drawLabel("Scrolling capture: click the part that scrolls (such as a sidebar) or drag an area, then scroll down slowly from the top · S to turn off",
+                      at: CGPoint(x: bounds.midX - 420, y: 14))
+            drawToolbar()
+        } else if dragStart == nil && recording {
+            drawLabel("Record: drag an area · Click a window to record it · Edge = whole screen · Click to record · Esc or right-click to cancel     \(screenInfo)",
                       at: CGPoint(x: bounds.midX - 420, y: 14))
             drawToolbar()
         } else if dragStart == nil {
@@ -374,8 +387,8 @@ private final class SelectionView: NSView {
         switch event.keyCode {
         case 53: onFinish?(.cancelled)                       // Esc
         case 36, 76, 3: pick(fullPixels)                     // Return, Enter, F = this whole screen
-        case 0: onFinish?(.allScreens)                       // A = all screens
-        case 1: toggleScrollMode()                           // S = scrolling capture
+        case 0 where !recording: onFinish?(.allScreens)      // A = all screens
+        case 1 where !recording: toggleScrollMode()          // S = scrolling capture
         case 126: stepLevel(1)                               // ↑ bigger
         case 125: stepLevel(-1)                              // ↓ smaller
         default: super.keyDown(with: event)

@@ -3,10 +3,13 @@ import Carbon
 import SwiftUI
 import PinpointCore
 
-enum CaptureMode { case area, window, screen, allScreens, scrolling }
+enum CaptureMode {
+    case area, window, screen, allScreens, scrolling, recordArea, recordScreen
+    var isRecording: Bool { self == .recordArea || self == .recordScreen }
+}
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static weak var shared: AppDelegate?
 
     let library = LibraryStore()
@@ -17,6 +20,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var overlays: [SelectionOverlay] = []
     private var capturing = false
     private var scrollSession: ScrollCaptureSession?
+    // Stored untyped because RecordingController needs macOS 15 and stored properties can't be availability-gated.
+    private var recordingBox: AnyObject?
+    private var stopRecordingItem: NSMenuItem?
+    private var stopRecordingSeparator: NSMenuItem?
+    private var recordingTimer: Timer?
+
+    @available(macOS 15, *)
+    private var recorder: RecordingController {
+        if let r = recordingBox as? RecordingController { return r }
+        let r = RecordingController(library: library)
+        r.onChange = { [weak self] in self?.updateRecordingUI() }
+        r.onImported = { [weak self] meta, poster in self?.recordingImported(meta, poster: poster) }
+        r.onNotice = { [weak self] text in self?.showNotice(text) }
+        r.onError = { [weak self] error in self?.showError(error) }
+        recordingBox = r
+        return r
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.shared = self
@@ -29,11 +49,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotKeyCenter.shared.register(keyCode: kVK_ANSI_3, modifiers: mods, id: 3) { [weak self] in self?.capture(.screen) }
         HotKeyCenter.shared.register(keyCode: kVK_ANSI_4, modifiers: mods, id: 5) { [weak self] in self?.capture(.allScreens) }
         HotKeyCenter.shared.register(keyCode: kVK_ANSI_5, modifiers: mods, id: 6) { [weak self] in self?.capture(.scrolling) }
+        HotKeyCenter.shared.register(keyCode: kVK_ANSI_6, modifiers: mods, id: 7) { [weak self] in self?.capture(.recordArea) }
+        HotKeyCenter.shared.register(keyCode: kVK_ANSI_7, modifiers: mods, id: 8) { [weak self] in self?.capture(.recordScreen) }
         HotKeyCenter.shared.register(keyCode: kVK_ANSI_L, modifiers: mods, id: 4) { [weak self] in self?.showLibrary() }
         // No nagging at launch: the preflight check can report false even when access works. We only ask if a capture fails.
         PinpointLog.app.notice("launched; screen capture preflight = \(CaptureService.hasPermission(), privacy: .public)")
         // Opening Pinpoint shows its editor/library window, like any normal app; it keeps running in the menu bar after you close it.
         DispatchQueue.main.async { self.showMain() }
+    }
+
+    /// A recording in progress is stopped and saved to the library before Pinpoint quits.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if Countdown.isRunning { Countdown.cancel() }
+        guard #available(macOS 15, *), recordingBox != nil, recorder.holdsRecording else { return .terminateNow }
+        recorder.stopForQuit { NSApp.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -54,17 +84,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             b.image?.isTemplate = true
         }
         let menu = NSMenu()
-        func item(_ title: String, _ action: Selector, _ key: String = "", _ mods: NSEvent.ModifierFlags = []) {
+        menu.autoenablesItems = false
+        @discardableResult
+        func item(_ title: String, _ action: Selector, _ key: String = "", _ mods: NSEvent.ModifierFlags = []) -> NSMenuItem {
             let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
             i.keyEquivalentModifierMask = mods
             i.target = self
             menu.addItem(i)
+            return i
         }
+        let stop = item("Stop Recording", #selector(stopRecordingAction))
+        stop.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: nil)
+        stop.isHidden = true
+        let stopSep = NSMenuItem.separator()
+        stopSep.isHidden = true
+        menu.addItem(stopSep)
+        stopRecordingItem = stop
+        stopRecordingSeparator = stopSep
         item("Capture Area or Window", #selector(captureArea), "1", [.control, .shift])
         item("Capture Window", #selector(captureWindow), "2", [.control, .shift])
         item("Capture Full Screen", #selector(captureScreen), "3", [.control, .shift])
         item("Capture All Screens", #selector(captureAllScreens), "4", [.control, .shift])
         item("Scrolling Capture", #selector(captureScrolling), "5", [.control, .shift])
+        menu.addItem(.separator())
+        let recArea = item("Record Area or Window", #selector(recordArea), "6", [.control, .shift])
+        let recScreen = item("Record Full Screen", #selector(recordScreen), "7", [.control, .shift])
+        if #unavailable(macOS 15) {
+            for i in [recArea, recScreen] { i.isEnabled = false; i.title += " (Needs macOS 15)" }
+        }
+        let delayItem = NSMenuItem(title: "Capture Delay", action: nil, keyEquivalent: "")
+        let delayMenu = NSMenu(title: "Capture Delay")
+        delayMenu.autoenablesItems = false
+        delayMenu.delegate = self
+        for seconds in CaptureDelay.options {
+            let i = NSMenuItem(title: CaptureDelay.label(seconds), action: #selector(setCaptureDelay(_:)), keyEquivalent: "")
+            i.target = self
+            i.tag = seconds
+            delayMenu.addItem(i)
+        }
+        delayItem.submenu = delayMenu
+        menu.addItem(delayItem)
         menu.addItem(.separator())
         item("Open Pinpoint", #selector(showMainAction))
         item("Open Image…", #selector(openImage))
@@ -93,6 +152,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         .separator(), mi("Quit Pinpoint", #selector(quit), "q", target: self)])
         sub("File", [mi("Capture Area or Window", #selector(captureArea), "1", [.control, .shift], target: self),
                      mi("Scrolling Capture", #selector(captureScrolling), "5", [.control, .shift], target: self),
+                     mi("Record Area or Window", #selector(recordArea), "6", [.control, .shift], target: self),
+                     mi("Record Full Screen", #selector(recordScreen), "7", [.control, .shift], target: self),
                      mi("Open Image…", #selector(openImage), "o", target: self),
                      mi("Library", #selector(showLibraryAction), "l", [.control, .shift], target: self),
                      .separator(),
@@ -113,6 +174,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func captureScreen() { capture(.screen) }
     @objc func captureAllScreens() { capture(.allScreens) }
     @objc func captureScrolling() { capture(.scrolling) }
+    @objc func recordArea() { capture(.recordArea) }
+    @objc func recordScreen() { capture(.recordScreen) }
+    @objc func stopRecordingAction() {
+        if #available(macOS 15, *), recordingBox != nil, recorder.state == .recording { recorder.stop() }
+    }
+    @objc func setCaptureDelay(_ sender: NSMenuItem) { AppSettings.shared.captureDelay = CaptureDelay.normalized(sender.tag) }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let current = AppSettings.shared.captureDelay
+        for i in menu.items { i.state = i.tag == current ? .on : .off }
+    }
     @objc func showLibraryAction() { showLibrary() }
     @objc func showMainAction() { showMain() }
     @objc func showSettingsAction() { showSettings() }
@@ -121,15 +193,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Capture flow
 
     func capture(_ mode: CaptureMode) {
+        // Any capture or record shortcut during a countdown cancels it and starts nothing new.
+        if Countdown.isRunning { Countdown.cancel(); return }
+        if mode.isRecording {
+            guard #available(macOS 15, *) else { showError(LibraryError("Screen recording needs macOS 15 or later.")); return }
+            switch recorder.state {
+            case .recording: recorder.stop(); return
+            case .starting, .finishing, .countdown: return
+            case .idle: break
+            }
+        }
         // During a scrolling capture its shortcut means "Done"; other captures wait until it ends.
         if let session = scrollSession { if mode == .scrolling { session.finish() }; return }
         guard !capturing else { return }
+        if mode == .recordScreen {
+            startRecording(.screen(CaptureService.screenUnderMouse()), app: NSWorkspace.shared.frontmostApplication?.localizedName)
+            return
+        }
         capturing = true
-        let mouseScreen = CaptureService.screenUnderMouse()
-        let frontRunning = NSWorkspace.shared.frontmostApplication
-        let frontApp = frontRunning?.localizedName
-        let windows = CaptureService.visibleWindows()
+        // Recordings count down after the area is picked; screenshots before the screen is grabbed.
+        let delay = mode.isRecording ? 0 : AppSettings.shared.captureDelay
         Task {
+            if delay > 0, !(await Countdown.run(seconds: delay, on: CaptureService.screenUnderMouse())) {
+                capturing = false
+                return
+            }
+            let mouseScreen = CaptureService.screenUnderMouse()
+            let frontRunning = NSWorkspace.shared.frontmostApplication
+            let frontApp = frontRunning?.localizedName
+            let windows = CaptureService.visibleWindows()
             do {
                 if mode == .screen {
                     finishCapture(try await CaptureService.captureScreen(mouseScreen), app: frontApp)
@@ -144,7 +236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 for s in NSScreen.screens { frozenShots.append((s, try await CaptureService.captureScreen(s))) }
                 overlays = frozenShots.map { screen, frozen in
                     SelectionOverlay(screen: screen, frozen: frozen, windows: windows, preferWindow: mode == .window,
-                                     scrolling: mode == .scrolling) { [weak self] result in
+                                     scrolling: mode == .scrolling, recording: mode == .recordArea) { [weak self] result in
                         guard let self else { return }
                         self.overlays.forEach { $0.dismiss() }
                         self.overlays.removeAll()
@@ -166,6 +258,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func handleSelection(_ result: SelectionResult, frozen: CGImage, mode: CaptureMode, screen: NSScreen, app: String?,
                                  frontRunning: NSRunningApplication?) async {
         let scale = screen.backingScaleFactor
+        if mode.isRecording {
+            capturing = false
+            switch result {
+            case .region(let r): startRecording(.area(r, screen), app: app)
+            case .window(let w, _): startRecording(.window(w, screen), app: w.owner)
+            case .cancelled, .allScreens, .scrolling: break
+            }
+            return
+        }
         switch result {
         case .cancelled:
             capturing = false
@@ -220,6 +321,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch { showError(error) }
     }
 
+    // MARK: Recording
+
+    private func startRecording(_ target: CaptureService.RecordTarget, app: String?) {
+        guard #available(macOS 15, *) else { return }
+        let rc = recorder
+        let delay = AppSettings.shared.captureDelay
+        Task { await rc.record(target, app: app, delay: delay) }
+    }
+
+    @available(macOS 15, *)
+    private func recordingImported(_ meta: CaptureMeta, poster: CGImage?) {
+        NotificationCenter.default.post(name: .pinpointLibraryChanged, object: nil)
+        if AppSettings.shared.openEditorAfterCapture, let url = library.videoURL(meta.id) { NSWorkspace.shared.open(url) }
+        if let poster { postProcess(meta: meta, image: poster) }
+    }
+
+    /// Red icon with elapsed time and a Stop item while a recording runs.
+    private func updateRecordingUI() {
+        guard #available(macOS 15, *), let button = statusItem.button else { return }
+        let state = recorder.state
+        let active = state == .recording || state == .finishing
+        stopRecordingItem?.isHidden = !active
+        stopRecordingSeparator?.isHidden = !active
+        stopRecordingItem?.title = state == .finishing ? "Saving Recording…" : "Stop Recording"
+        stopRecordingItem?.isEnabled = state == .recording
+        if active {
+            statusItem.length = NSStatusItem.variableLength
+            button.image = NSImage(systemSymbolName: "record.circle", accessibilityDescription: "Pinpoint is recording")
+            button.image?.isTemplate = false
+            button.contentTintColor = .systemRed
+            button.imagePosition = .imageLeading
+            updateElapsed()
+            if recordingTimer == nil {
+                let t = Timer(timeInterval: 1, repeats: true) { _ in MainActor.assumeIsolated { AppDelegate.shared?.updateElapsed() } }
+                RunLoop.main.add(t, forMode: .common)
+                recordingTimer = t
+            }
+        } else {
+            recordingTimer?.invalidate(); recordingTimer = nil
+            statusItem.length = NSStatusItem.squareLength
+            button.title = ""
+            button.contentTintColor = nil
+            button.imagePosition = .imageOnly
+            button.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "Pinpoint")
+            button.image?.isTemplate = true
+        }
+    }
+
+    private func updateElapsed() {
+        guard #available(macOS 15, *), let start = recorder.startedAt else { statusItem.button?.title = ""; return }
+        let secs = max(0, Int(Date().timeIntervalSince(start)))
+        statusItem.button?.title = String(format: " %d:%02d", secs / 60, secs % 60)
+    }
+
     private func autoRedactWhenReady(_ model: EditorModel, tries: Int = 0) {
         if model.analysis != nil { model.autoRedact(style: .blur); return }
         guard tries < 40 else { return }
@@ -240,6 +395,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let analysis = (try? Analyzer.analyze(image, faces: false)) ?? Analysis(lines: [], sensitive: [])
             m.ocrText = analysis.fullText
             m.name = Analyzer.suggestedName(from: analysis.lines, app: meta.sourceApp)
+            if meta.isRecording {
+                let fallback = Analyzer.suggestedName(from: [], app: meta.sourceApp)
+                m.name = m.name == fallback ? meta.name : "Recording: \(m.name)"
+            }
             if let client {
                 do {
                     let r = try await Assistants(client: client).nameAndTags(image: image, ocrText: m.ocrText, app: m.sourceApp)
@@ -337,6 +496,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func updateActivationPolicy() {
         let anyOpen = (mainWindow?.window?.isVisible ?? false) || (settingsWindow?.isVisible ?? false)
         if !anyOpen { NSApp.setActivationPolicy(.accessory) }
+    }
+
+    private func showNotice(_ text: String) {
+        let a = NSAlert()
+        a.messageText = "Recording"
+        a.informativeText = text
+        activate()
+        a.runModal()
     }
 
     private func showError(_ error: Error) {

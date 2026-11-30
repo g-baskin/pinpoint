@@ -6,13 +6,13 @@ kind: class
 entity_type: class
 target: Pinpoint
 path: "Sources/Pinpoint/AppDelegate.swift"
-lines: "1-345"
+lines: "1-514"
 language: swift
 status: developing
 partial_scan: false
-last_commit_hash: "d4cea7c"
+last_commit_hash: "cfaed51"
 created: 2026-11-27
-updated: 2026-11-29
+updated: 2026-11-30
 depends_on:
   - "[[LibraryStore]]"
   - "[[Workspace]]"
@@ -27,6 +27,9 @@ depends_on:
   - "[[ImageFiles]]"
   - "[[SettingsView]]"
   - "[[ScrollCaptureSession]]"
+  - "[[ScreenRecorder]]"
+  - "[[Countdown]]"
+  - "[[RecordingGeometry]]"
 used_by:
   - "[[MainView]]"
   - "[[MainWindowController]]"
@@ -42,26 +45,32 @@ related:
   - "[[CaptureService]]"
   - "[[SelectionOverlay]]"
   - "[[ScrollCaptureSession]]"
+  - "[[ScreenRecorder]]"
+  - "[[Countdown]]"
 ---
 
 # AppDelegate (and CaptureMode, main.swift)
 
 ## Purpose
 
-The app's entry point and coordinator: menu bar item and main menu, global hotkeys, the **capture** flow for each **capture mode**, background OCR and naming, and the single main and settings windows. `main.swift` creates it and runs the app (`Sources/Pinpoint/main.swift:3-6`). The app target has no tests (project AGENTS.md).
+The app's entry point and coordinator: menu bar item and main menu, global hotkeys, the **capture** flow for each **capture mode** (screenshots and **screen recordings**), background OCR and naming, and the single main and settings windows. `main.swift` creates it and runs the app (`Sources/Pinpoint/main.swift:3-6`). The app target has no tests (project AGENTS.md).
 
 ## API (internal)
 
 ```swift
-enum CaptureMode { case area, window, screen, allScreens, scrolling }
+enum CaptureMode {
+    case area, window, screen, allScreens, scrolling, recordArea, recordScreen
+    var isRecording: Bool   // recordArea or recordScreen
+}
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static weak var shared: AppDelegate?
     let library = LibraryStore()
     lazy var workspace = Workspace(store: library)
 
     func applicationDidFinishLaunching(_ notification: Notification)
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply
     func applicationWillTerminate(_ notification: Notification)
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
     @objc func captureArea()
@@ -69,6 +78,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func captureScreen()
     @objc func captureAllScreens()
     @objc func captureScrolling()
+    @objc func recordArea()
+    @objc func recordScreen()
+    @objc func stopRecordingAction()
+    @objc func setCaptureDelay(_ sender: NSMenuItem)
+    func menuNeedsUpdate(_ menu: NSMenu)
     @objc func showLibraryAction()
     @objc func showMainAction()
     @objc func showSettingsAction()
@@ -85,6 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 ```
 
+Private recording members: `recordingBox: AnyObject?` holds the [[ScreenRecorder]] `RecordingController`, because it needs macOS 15 and stored properties can't be availability-gated; the computed `recorder` creates it on first use and wires `onChange`, `onImported`, `onNotice` and `onError` (`AppDelegate.swift:23-39`).
+
 `main.swift` (whole file):
 
 ```swift
@@ -96,29 +112,40 @@ app.run()
 
 ## Behaviour
 
-- Launch: accessory activation policy, menus, then hotkeys via [[HotKeyCenter]]: Control-Shift-1 area, -2 window, -3 screen, -4 all screens, -5 scrolling capture (hotkey id 6), -L library (`AppDelegate.swift:21-37`). It does not prompt for Screen Recording at launch; it only asks after a capture fails (`:33`, `:160-161`).
-- Menus: "Scrolling Capture" (Control-Shift-5) in the menu bar item and the File menu, both calling `captureScrolling` (`AppDelegate.swift:67`, `:95`, `:115`).
-- `capture(_:)`: screen and all-screens capture directly through [[CaptureService]]; area and window freeze every display and show a [[SelectionOverlay]] on each, with keyboard focus on the screen under the mouse (`AppDelegate.swift:123-163`). Window mode grabs the window itself; area mode crops the frozen image (`:166-188`).
-- Scrolling capture: `.scrolling` shows the overlays with `scrolling: true`; a `.scrolling` result is converted from pixels to points and passed to `startScrolling`, which creates a [[ScrollCaptureSession]] held in `scrollSession` and calls `start()`. Its completion clears `scrollSession` and runs `finishCapture` (or ends the capture on cancel); a start failure shows the permission help or an error (`AppDelegate.swift:146-147`, `:184-203`). The user scrolls by hand, so no Accessibility permission is needed.
-- While a session is active, `capture(_:)` ignores other modes, and the scrolling hotkey or menu item finishes the session (`AppDelegate.swift:124-125`).
-- `finishCapture` creates the capture in [[LibraryStore]], posts `pinpointLibraryChanged`, optionally copies the PNG, opens the editor and triggers auto-redact once [[EditorModel]] has its analysis (polls up to 40 times every 0.25 s) (`AppDelegate.swift:205-226`).
-- `postProcess` runs off the main actor: OCR without faces, the offline name from `Analyzer.suggestedName`, then optional AI name and tags via [[Assistants]]; it avoids overwriting edits made meanwhile in an open editor, merging into the editor's meta and saving the result with a single `writeMeta` (`AppDelegate.swift:228-263`). `makeClient`, AI naming and `writeMeta` failures are logged with `PinpointLog` rather than ignored; the offline name still applies when AI fails (`:233`, `:245`, `:258-259`).
-- `openImage` imports each chosen file; unreadable images and failed `library.create` calls are collected and reported in one error alert ("Couldn't open N files:" plus a line per file) after the rest open (`AppDelegate.swift:292-309`).
-- Shows in the Dock only while a window is open (`AppDelegate.swift:329-338`).
+- Launch: accessory activation policy, menus, then hotkeys via [[HotKeyCenter]]: Control-Shift-1 area (id 1), -2 window (id 2), -3 screen (id 3), -4 all screens (id 5), -5 scrolling capture (id 6), -6 record area or window (id 7), -7 record full screen (id 8), -L library (id 4) (`AppDelegate.swift:46-54`). It does not prompt for Screen Recording at launch; it only asks after a capture fails (`:55-56`, `:252-253`).
+- Menus: the menu bar item has a hidden Stop Recording item and separator at the top, the five capture items, Record Area or Window (Control-Shift-6) and Record Full Screen (Control-Shift-7), and a Capture Delay submenu (None, 3, 5, 10 seconds) (`AppDelegate.swift:96-126`). Below macOS 15 the record items are disabled and titled "(Needs macOS 15)" (`:112-114`). The File menu also lists both record items (`:155-156`).
+- Capture Delay: each item's tag is its seconds; choosing one stores `CaptureDelay.normalized(tag)` in [[AppSettings]] `captureDelay`, and `menuNeedsUpdate` checks the current value (`AppDelegate.swift:182-187`).
+- `capture(_:)` re-entrancy rules, in order (`AppDelegate.swift:195-213`):
+  - Any capture or record shortcut while a [[Countdown]] runs cancels it and starts nothing.
+  - A record mode below macOS 15 shows "Screen recording needs macOS 15 or later." A record mode while recording stops the recording (so the record shortcut toggles); while counting down, starting or finishing it does nothing.
+  - During a scrolling capture, the scrolling shortcut finishes the session and every other mode is ignored.
+  - Nothing starts while another capture is `capturing`.
+  - `.recordScreen` skips the picker and records the screen under the mouse, with the frontmost app as the source.
+- Screenshot delay: screenshots count down with [[Countdown]] before the screen is grabbed, and a cancel ends the capture; recordings pass 0 here because they count down after the area is picked (`AppDelegate.swift:214-220`).
+- Screen and all-screens capture directly through [[CaptureService]]; area, window, scrolling and record-area freeze every display and show a [[SelectionOverlay]] on each (`recording: true` for `.recordArea`), with keyboard focus on the screen under the mouse (`AppDelegate.swift:221-249`). Window mode grabs the window itself; area mode crops the frozen image (`:270-284`).
+- `handleSelection` for record modes clears `capturing` and starts a recording of the picked region (`.area`) or window (`.window`, named after the window's owner); other results do nothing (`AppDelegate.swift:258-269`).
+- Scrolling capture: a `.scrolling` result is converted from pixels to points and passed to `startScrolling`, which creates a [[ScrollCaptureSession]] held in `scrollSession` and calls `start()`. Its completion clears `scrollSession` and runs `finishCapture` (or ends the capture on cancel); a start failure shows the permission help or an error (`AppDelegate.swift:285-306`). The user scrolls by hand, so no Accessibility permission is needed.
+- `finishCapture` creates the capture in [[LibraryStore]], posts `pinpointLibraryChanged`, optionally copies the PNG, opens the editor and triggers auto-redact once [[EditorModel]] has its analysis (polls up to 40 times every 0.25 s) (`AppDelegate.swift:308-322`, `:378-382`).
+- Recording: `startRecording` hands the target, app and `captureDelay` to `RecordingController.record` (`AppDelegate.swift:326-331`). `recordingImported` posts `pinpointLibraryChanged`, opens the video in the default player when "open editor after capture" is on, and runs `postProcess` on the poster frame (`:333-338`).
+- Recording status item: while recording or finishing, the menu bar icon turns into a red `record.circle` with the elapsed time (`m:ss`, updated by a 1 s timer in `.common` mode) and the Stop Recording item shows; while finishing it reads "Saving Recording…" and is disabled. Back at idle the timer stops and the camera icon returns (`AppDelegate.swift:340-376`).
+- Quit: `applicationShouldTerminate` cancels a running countdown; if the controller holds a recording (starting, recording or finishing) it calls `stopForQuit`, which saves the recording to the library and then replies `NSApp.reply(toApplicationShouldTerminate: true)`, and returns `.terminateLater`; otherwise `.terminateNow` (`AppDelegate.swift:61-67`).
+- `postProcess` runs off the main actor: OCR without faces, the offline name from `Analyzer.suggestedName`, then optional AI name and tags via [[Assistants]]. For a recording, an OCR-based name becomes "Recording: <name>", and the generic fallback keeps the recording's own name (`AppDelegate.swift:385-401`). It avoids overwriting edits made meanwhile in an open editor, merging into the editor's meta and saving the result with a single `writeMeta` (`:409-422`). `makeClient`, AI naming and `writeMeta` failures are logged with `PinpointLog` rather than ignored; the offline name still applies when AI fails (`:390`, `:406`, `:419-420`).
+- `openImage` imports each chosen file; unreadable images and failed `library.create` calls are collected and reported in one error alert ("Couldn't open N files:" plus a line per file) after the rest open (`AppDelegate.swift:453-470`).
+- Shows in the Dock only while a window is open (`AppDelegate.swift:490-499`). Recording notices use an alert titled "Recording" (`:501-507`).
 
 ## Called by
 
-- `main.swift`; [[MainView]] (`TopBar`, `EmptyEditor`) and [[AssistantPanel]] through `AppDelegate.shared` (`Sources/Pinpoint/MainWindow.swift:82-91`, `:215`, `Sources/Pinpoint/EditorView.swift:71`); [[MainWindowController]] `windowWillClose` (`MainWindow.swift:439`).
+- `main.swift`; [[MainView]] (`TopBar`, `EmptyEditor`) and [[AssistantPanel]] through `AppDelegate.shared` (`Sources/Pinpoint/MainWindow.swift:84-94`, `:219`, `Sources/Pinpoint/EditorView.swift:71`); [[MainWindowController]] `windowWillClose` (`MainWindow.swift:456-458`).
 
 ## Windows
 
-[[AppController]] (`windows/src/Pinpoint.App/AppController.cs`) with `Program.cs`. Pinpoint runs from the taskbar-corner icon; shortcuts are Ctrl+Shift+1 to 5 and Ctrl+Shift+L, and a second launch brings the running copy forward.
+[[AppController]] (`windows/src/Pinpoint.App/AppController.cs`) with `Program.cs`. Pinpoint runs from the taskbar-corner icon; shortcuts are Ctrl+Shift+1 to 5 and Ctrl+Shift+L (no recording shortcuts), and a second launch brings the running copy forward.
 
 ## Related
 
-[[Workspace]] · [[CaptureService]] · [[SelectionOverlay]] · [[ScrollCaptureSession]] · [[HotKeyCenter]] · [[LibraryStore]] · [[AppSettings]] · [[EditorModel]] · [[MainWindowController]]
+[[Workspace]] · [[CaptureService]] · [[SelectionOverlay]] · [[ScrollCaptureSession]] · [[ScreenRecorder]] · [[Countdown]] · [[HotKeyCenter]] · [[LibraryStore]] · [[AppSettings]] · [[EditorModel]] · [[MainWindowController]]
 
 ## Sources
 
-- `Sources/Pinpoint/AppDelegate.swift` (lines 1-345)
+- `Sources/Pinpoint/AppDelegate.swift` (lines 1-514)
 - `Sources/Pinpoint/main.swift` (lines 1-6)

@@ -6,18 +6,21 @@ kind: enum
 entity_type: service
 target: Pinpoint
 path: "Sources/Pinpoint/CaptureService.swift"
-lines: "5-161"
+lines: "6-225"
 language: swift
 status: developing
 partial_scan: false
-last_commit_hash: "66349de"
+last_commit_hash: "cfaed51"
 created: 2026-11-27
-updated: 2026-11-29
+updated: 2026-11-30
 depends_on:
   - "[[Renderer]]"
+  - "[[AppSettings]]"
+  - "[[RecordingGeometry]]"
 used_by:
   - "[[AppDelegate]]"
   - "[[SelectionOverlay]]"
+  - "[[ScreenRecorder]]"
 tested_by: []
 tags:
   - entity
@@ -26,13 +29,14 @@ tags:
 related:
   - "[[AppDelegate]]"
   - "[[SelectionOverlay]]"
+  - "[[ScreenRecorder]]"
 ---
 
-# CaptureService (and WindowInfo, CaptureError)
+# CaptureService (and WindowInfo, CaptureError, RecordTarget, RecordingOptions)
 
 ## Purpose
 
-Screen and window **capture** using ScreenCaptureKit (`Sources/Pinpoint/CaptureService.swift:23`), plus the Screen Recording permission help flow and the on-screen window list used by window picking.
+Screen and window **capture** using ScreenCaptureKit (`Sources/Pinpoint/CaptureService.swift:24`), the stream setup for **screen recordings**, the Screen Recording permission help flow and the on-screen window list used by window picking.
 
 ## API (internal)
 
@@ -62,35 +66,50 @@ enum CaptureService {
     static func captureScreen(_ screen: NSScreen) async throws -> CGImage
     static func captureAllScreens() async throws -> CGImage
     static func captureWindow(_ windowID: CGWindowID, scale: CGFloat) async throws -> CGImage
+
+    enum RecordTarget {
+        case area(CGRect, NSScreen)       // pixels on that screen, top-left origin
+        case window(WindowInfo, NSScreen)
+        case screen(NSScreen)
+        var screen: NSScreen
+        var isWindow: Bool                // extension
+    }
+    struct RecordingOptions { var pointer: Bool; var systemAudio: Bool; var microphone: Bool }
+    @available(macOS 15, *)
+    static func recordingSetup(_ target: RecordTarget, options: RecordingOptions) async throws
+        -> (filter: SCContentFilter, config: SCStreamConfiguration, width: Int, height: Int)
     static func visibleWindows() -> [WindowInfo]
 }
 ```
 
 ## Behaviour
 
-- `isPermissionError` treats any `CaptureError`, code -3801 (user declined) or a failed preflight as a permission problem (`CaptureService.swift:29-32`).
-- `showPermissionHelp` asks macOS once, never resets an existing grant, and offers Restart Pinpoint, Open System Settings or Cancel, since macOS applies a new grant only after a restart (`CaptureService.swift:34-55`). `relaunch` reopens the bundle after 1.5 s through a `/bin/sh` helper, then quits; if the helper can't be launched it shows a "Couldn't restart Pinpoint" alert and does not quit (`:58-71`).
-- `captureScreen` captures one display at its backing scale, excluding Pinpoint's own windows, without the cursor (`CaptureService.swift:94-107`).
-- `captureAllScreens` stitches every display into one image laid out as arranged in System Settings, at the highest backing scale (`CaptureService.swift:110-131`).
-- `captureWindow` captures one window independent of what covers it, without its shadow (`CaptureService.swift:133-144`).
-- `visibleWindows` lists normal layer-0 windows of other apps, larger than 40 px, front to back (`CaptureService.swift:147-160`).
+- `isPermissionError` treats any `CaptureError`, code -3801 (user declined) or a failed preflight as a permission problem (`CaptureService.swift:30-33`).
+- `showPermissionHelp` asks macOS once, never resets an existing grant, and offers Restart Pinpoint, Open System Settings or Cancel, since macOS applies a new grant only after a restart (`CaptureService.swift:35-56`). `relaunch` reopens the bundle after 1.5 s through a `/bin/sh` helper, then quits; if the helper can't be launched it shows a "Couldn't restart Pinpoint" alert and does not quit (`:59-72`).
+- `captureScreen` captures one display at its backing scale, excluding Pinpoint's own windows; the pointer is included only when [[AppSettings]] `showPointerInCaptures` is on (off by default) (`CaptureService.swift:95-108`).
+- `captureAllScreens` stitches every display into one image laid out as arranged in System Settings, at the highest backing scale (`CaptureService.swift:111-132`).
+- `captureWindow` captures one window independent of what covers it, without its shadow, with the same pointer setting (`CaptureService.swift:134-145`).
+- `recordingSetup` (macOS 15+) builds the content filter and stream configuration for a recording. A window target uses a desktop-independent window filter sized to the window; area and screen targets use the display minus Pinpoint's own apps, an area adding a `sourceRect` from `RecordingGeometry.sourceRect`. Sizes go through `RecordingGeometry.evenPixelSize` (`CaptureService.swift:164-190`).
+- The recording config runs at up to 30 fps with queue depth 5 at best resolution, shows the pointer per `RecordingOptions.pointer`, captures system audio (excluding Pinpoint's own sound) and the microphone as asked, and drops window shadows for window targets (`CaptureService.swift:191-203`).
+- `visibleWindows` lists normal layer-0 windows of other apps, larger than 40 px, front to back (`CaptureService.swift:206-220`).
 
 ## Called by
 
-- [[AppDelegate]] `applicationDidFinishLaunching`, `capture(_:)`, `handleSelection` (`Sources/Pinpoint/AppDelegate.swift:32`, `:121-150`, `:160-166`).
-- [[SelectionOverlay]] (`SelectionView.windowRect`) uses `cgOrigin`; `WindowInfo` appears in `SelectionResult` (`Sources/Pinpoint/SelectionOverlay.swift:6`, `:116`).
+- [[AppDelegate]] `applicationDidFinishLaunching`, `capture(_:)`, `handleSelection`, which also builds `RecordTarget`s (`Sources/Pinpoint/AppDelegate.swift:56`, `:195-256`, `:258-289`).
+- [[ScreenRecorder]] `RecordingController.record` builds `RecordingOptions` and calls `recordingSetup`; it reuses `isPermissionError` and `showPermissionHelp` (`Sources/Pinpoint/ScreenRecorder.swift:107`, `:113`, `:122`).
+- [[SelectionOverlay]] (`SelectionView.windowRect`) uses `cgOrigin`; `WindowInfo` appears in `SelectionResult` (`Sources/Pinpoint/SelectionOverlay.swift:6`, `:125`).
 
 ## Windows
 
-`ScreenCapture`, `MonitorInfo` and `WindowInfo` in `windows/src/Pinpoint.App/ScreenCapture.cs:9-181`. It uses GDI, so there is no permission prompt. Window capture uses `PrintWindow` and returns null when the window draws nothing off-screen, falling back to the frozen screen (`ScreenCapture.cs:95-130`).
+`ScreenCapture`, `MonitorInfo` and `WindowInfo` in `windows/src/Pinpoint.App/ScreenCapture.cs:9-181`. It uses GDI, so there is no permission prompt. Window capture uses `PrintWindow` and returns null when the window draws nothing off-screen, falling back to the frozen screen (`ScreenCapture.cs:95-130`). There is no screen recording on Windows.
 
 ## Related
 
-[[AppDelegate]] · [[SelectionOverlay]] · [[Renderer]] · [[UIRegionDetector]]
+[[AppDelegate]] · [[SelectionOverlay]] · [[ScreenRecorder]] · [[RecordingGeometry]] · [[Renderer]] · [[UIRegionDetector]]
 
 > [!note] Build coupling
 > Screen Recording permission is tied to the code signature; `scripts/build-app.sh` and `scripts/release.sh` read `CFBundleIdentifier` from `Resources/Info.plist` for the ad-hoc signature.
 
 ## Sources
 
-- `Sources/Pinpoint/CaptureService.swift` (lines 5-161)
+- `Sources/Pinpoint/CaptureService.swift` (lines 6-225)

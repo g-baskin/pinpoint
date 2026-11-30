@@ -7,6 +7,12 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ## [Unreleased]
 
+### Added
+
+- **Screen recording (macOS 15 or later).** ⌃⇧6 records an area or a window and ⌃⇧7 records the screen under the mouse, as an MP4 with system audio and, if you turn it on, the microphone. While recording, the menu bar icon turns red and shows the time; choose Stop Recording or press the shortcut again to stop. Recordings are saved in the library with a play badge and open in your video player. If a recording stops on its own (for example, the window closes or a display is unplugged), what was recorded is still saved, and quitting Pinpoint saves the recording first. On macOS 14 the record items are shown but disabled.
+- **Capture delay.** Choose None, 3, 5 or 10 seconds in Settings or the menu bar's Capture Delay menu. A countdown appears before a screenshot is taken, so you can open a menu first, and before a recording starts. Esc, a click on the countdown or any capture shortcut cancels it.
+- **Pointer setting.** Settings can now include the pointer in screenshots (off by default). Recordings have their own pointer setting, on by default.
+
 ## [0.2.4] - 2026-11-30
 
 Small security fix for exported guides: a link written by the AI can no longer hide a script behind invisible characters. Download `Pinpoint-0.2.4.zip` from the release page and install it over 0.2.3; your permission, settings, keys and captures carry over. This release also includes the first Windows preview.

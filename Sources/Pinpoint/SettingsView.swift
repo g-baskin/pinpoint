@@ -67,6 +67,20 @@ struct SettingsView: View {
                     Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
+            Section("Capturing") {
+                Picker("Delay before capture", selection: $settings.captureDelay) {
+                    ForEach(CaptureDelay.options, id: \.self) { Text(CaptureDelay.label($0)).tag($0) }
+                }
+                Text("Counts down before the screen is grabbed, so you can open a menu first. For recordings it starts after you pick the area. Esc or a click cancels it.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Show the pointer in screenshots", isOn: $settings.showPointerInCaptures)
+            }
+            Section("Recording") {
+                Toggle("Show the pointer in recordings", isOn: $settings.showPointerInRecordings)
+                Toggle("Record system audio", isOn: $settings.recordSystemAudio)
+                Toggle("Record the microphone", isOn: $settings.recordMicrophone)
+                Text(recordingNote).font(.caption).foregroundStyle(.secondary)
+            }
             Section("After each capture") {
                 Toggle("Copy to clipboard", isOn: $settings.copyAfterCapture)
                 Toggle("Open in editor", isOn: $settings.openEditorAfterCapture)
@@ -104,6 +118,9 @@ struct SettingsView: View {
                 LabeledContent("Capture window", value: "⌃⇧2")
                 LabeledContent("Capture full screen (screen under mouse)", value: "⌃⇧3")
                 LabeledContent("Capture all screens", value: "⌃⇧4")
+                LabeledContent("Scrolling capture", value: "⌃⇧5")
+                LabeledContent("Record area or window (again to stop)", value: "⌃⇧6")
+                LabeledContent("Record full screen (again to stop)", value: "⌃⇧7")
                 LabeledContent("Open library", value: "⌃⇧L")
             }
             Section("Library") {
@@ -113,6 +130,13 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 520)
         .onChange(of: settings.provider) { _, _ in models = []; status = ""; keyDraft = "" }
+    }
+
+    private var recordingNote: String {
+        if #available(macOS 15, *) {
+            return "Recordings are saved as MP4 files in your library. Stop from the menu bar icon or press the record shortcut again."
+        }
+        return "Screen recording needs macOS 15 or later."
     }
 
     /// Auto (recommended) or a specific model from the plan.

@@ -33,11 +33,11 @@ flowchart TD
     testTarget --> coreTarget
 ```
 
-Source: `Package.swift` lines 8-12. Thirteen of the seventeen app files carry `import PinpointCore`; no core file imports the app module, and no core file names an app-declared type (0 core-to-app edges in the derived set).
+Source: `Package.swift` lines 8-12. Fifteen of the nineteen app files carry `import PinpointCore`; no core file imports the app module, and no core file names an app-declared type (0 core-to-app edges in the derived set).
 
 ## Inside PinpointCore
 
-Fifteen files, 26 edges. `Annotation.swift`, `LLM.swift` and `JSONValue.swift` are the most depended-on. Two two-way couplings exist: `LLM.swift` builds `ChatGPTPlanClient` and `CodexClient` in `ProviderSettings.makeClient` (`LLM.swift:274-293`), while those clients conform to the `LLMClient` protocol declared in `LLM.swift`. `UIRegionDetector.swift` and `ScrollStitcher.swift` have no edges inside the core; only the app's `SelectionOverlay.swift` and `ScrollCaptureSession.swift` use them.
+Seventeen files, 28 edges. `Annotation.swift`, `LLM.swift` and `JSONValue.swift` are the most depended-on. Two two-way couplings exist: `LLM.swift` builds `ChatGPTPlanClient` and `CodexClient` in `ProviderSettings.makeClient` (`LLM.swift:274-293`), while those clients conform to the `LLMClient` protocol declared in `LLM.swift`. `UIRegionDetector.swift` and `ScrollStitcher.swift` have no edges inside the core; only the app's `SelectionOverlay.swift` and `ScrollCaptureSession.swift` use them. `Recording.swift` (the screen recording helpers `RecordingGeometry` and `CaptureDelay`) has one core caller: `Library.swift` falls back to `RecordingGeometry.placeholderPoster` when a recording has no readable frame. `Log.swift` (`PinpointLog`) is used by `ChatGPTPlan.swift` inside the core and by four app files.
 
 ```mermaid
 flowchart TD
@@ -53,6 +53,8 @@ flowchart TD
     coreJSONValue["JSONValue.swift"]
     coreLLM["LLM.swift"]
     coreLibrary["Library.swift"]
+    coreLog["Log.swift"]
+    coreRecording["Recording.swift"]
     coreRenderer["Renderer.swift"]
     coreScrollStitcher["ScrollStitcher.swift"]
     coreSensitive["Sensitive.swift"]
@@ -72,6 +74,7 @@ flowchart TD
     coreChatGPTPlan --> coreAssistants
     coreChatGPTPlan --> coreJSONValue
     coreChatGPTPlan --> coreLLM
+    coreChatGPTPlan --> coreLog
     coreCodexClient --> coreJSONValue
     coreCodexClient --> coreLLM
     coreHandoff --> coreAnalyzer
@@ -83,12 +86,13 @@ flowchart TD
     coreLLM --> coreJSONValue
     coreLibrary --> coreAnnotation
     coreLibrary --> coreImageIO
+    coreLibrary --> coreRecording
     coreRenderer --> coreAnnotation
 ```
 
 ## Inside the Pinpoint app target
 
-Seventeen files, 38 edges. `AppDelegate.swift` is the hub that `main.swift` starts. `AppSettings.swift` (the `AppSettings.shared` singleton) is used by nine files. Two files point back up at `AppDelegate.swift` through `AppDelegate.shared` (`EditorView.swift` and `MainWindow.swift`), and `EditorModel.swift` and `CanvasView.swift` reference each other (the model keeps a weak `canvas`, the view keeps its `model`).
+Nineteen files, 45 edges. `AppDelegate.swift` is the hub that `main.swift` starts. `AppSettings.swift` (the `AppSettings.shared` singleton) is used by eleven files. `ScreenRecorder.swift` holds `ScreenRecorder` and its `RecordingController`; it reads `AppSettings`, gets its filter and stream settings from `CaptureService` and runs the `Countdown` before a recording starts. `AppDelegate.swift` also uses `Countdown` directly, for screenshots and to cancel a running countdown. `LibraryView.swift` borrows the `PlayBadge` view declared in `MainWindow.swift`. Two files point back up at `AppDelegate.swift` through `AppDelegate.shared` (`EditorView.swift` and `MainWindow.swift`), and `EditorModel.swift` and `CanvasView.swift` reference each other (the model keeps a weak `canvas`, the view keeps its `model`).
 
 ```mermaid
 flowchart TD
@@ -97,6 +101,7 @@ flowchart TD
     appAppSettings["AppSettings.swift"]
     appCanvasView["CanvasView.swift"]
     appCaptureService["CaptureService.swift"]
+    appCountdown["Countdown.swift"]
     appDictationSources["DictationSources.swift"]
     appEditorModel["EditorModel.swift"]
     appEditorView["EditorView.swift"]
@@ -105,6 +110,7 @@ flowchart TD
     appMainWindow["MainWindow.swift"]
     appNotePrompt["NotePrompt.swift"]
     appQuickStyles["QuickStyles.swift"]
+    appScreenRecorder["ScreenRecorder.swift"]
     appScrollCaptureSession["ScrollCaptureSession.swift"]
     appSelectionOverlay["SelectionOverlay.swift"]
     appSettingsView["SettingsView.swift"]
@@ -113,9 +119,11 @@ flowchart TD
     end
     appAppDelegate --> appAppSettings
     appAppDelegate --> appCaptureService
+    appAppDelegate --> appCountdown
     appAppDelegate --> appEditorModel
     appAppDelegate --> appHotKeys
     appAppDelegate --> appMainWindow
+    appAppDelegate --> appScreenRecorder
     appAppDelegate --> appScrollCaptureSession
     appAppDelegate --> appSelectionOverlay
     appAppDelegate --> appSettingsView
@@ -123,6 +131,7 @@ flowchart TD
     appCanvasView --> appAppSettings
     appCanvasView --> appEditorModel
     appCanvasView --> appNotePrompt
+    appCaptureService --> appAppSettings
     appEditorModel --> appAppSettings
     appEditorModel --> appCanvasView
     appEditorModel --> appQuickStyles
@@ -131,6 +140,7 @@ flowchart TD
     appEditorView --> appEditorModel
     appLibraryView --> appAppSettings
     appLibraryView --> appEditorModel
+    appLibraryView --> appMainWindow
     appMainWindow --> appAppDelegate
     appMainWindow --> appAppSettings
     appMainWindow --> appCanvasView
@@ -142,6 +152,9 @@ flowchart TD
     appNotePrompt --> appDictationSources
     appNotePrompt --> appEditorModel
     appNotePrompt --> appSpeechDictation
+    appScreenRecorder --> appAppSettings
+    appScreenRecorder --> appCaptureService
+    appScreenRecorder --> appCountdown
     appScrollCaptureSession --> appCaptureService
     appSelectionOverlay --> appCaptureService
     appSettingsView --> appAppSettings
@@ -151,11 +164,11 @@ flowchart TD
     appMain --> appAppDelegate
 ```
 
-`main.swift` and `HotKeys.swift` have no PinpointCore edges. `DictationSources.swift`, `EditorView.swift` and `SpeechDictation.swift` reach the core only indirectly, through other app files.
+`main.swift` has no PinpointCore edges, and `Countdown.swift` has no edges out at all (it uses only AppKit). `DictationSources.swift`, `EditorView.swift` and `SpeechDictation.swift` reach the core only indirectly, through other app files.
 
 ## App to core
 
-Thirty-seven edges from twelve app files into thirteen core files. Every arrow crosses in the same direction. `EditorModel.swift` is the widest consumer (nine core files), which matches its role as the editor's state and command object.
+Forty-seven edges from fourteen app files into fifteen core files. Every arrow crosses in the same direction. `EditorModel.swift` is the widest consumer (ten core files), which matches its role as the editor's state and command object.
 
 ```mermaid
 flowchart LR
@@ -165,10 +178,12 @@ flowchart LR
     appCanvasView["CanvasView.swift"]
     appCaptureService["CaptureService.swift"]
     appEditorModel["EditorModel.swift"]
+    appHotKeys["HotKeys.swift"]
     appLibraryView["LibraryView.swift"]
     appMainWindow["MainWindow.swift"]
     appNotePrompt["NotePrompt.swift"]
     appQuickStyles["QuickStyles.swift"]
+    appScreenRecorder["ScreenRecorder.swift"]
     appScrollCaptureSession["ScrollCaptureSession.swift"]
     appSelectionOverlay["SelectionOverlay.swift"]
     appSettingsView["SettingsView.swift"]
@@ -184,6 +199,8 @@ flowchart LR
     coreImageIO["ImageIO.swift"]
     coreLLM["LLM.swift"]
     coreLibrary["Library.swift"]
+    coreLog["Log.swift"]
+    coreRecording["Recording.swift"]
     coreRenderer["Renderer.swift"]
     coreScrollStitcher["ScrollStitcher.swift"]
     coreUIRegionDetector["UIRegionDetector.swift"]
@@ -193,12 +210,16 @@ flowchart LR
     appAppDelegate --> coreImageIO
     appAppDelegate --> coreLLM
     appAppDelegate --> coreLibrary
+    appAppDelegate --> coreLog
+    appAppDelegate --> coreRecording
     appAppSettings --> coreAssistants
     appAppSettings --> coreChatGPTPlan
     appAppSettings --> coreCodexClient
     appAppSettings --> coreLLM
+    appAppSettings --> coreRecording
     appCanvasView --> coreAnnotation
     appCanvasView --> coreRenderer
+    appCaptureService --> coreRecording
     appCaptureService --> coreRenderer
     appEditorModel --> coreAgent
     appEditorModel --> coreAnalyzer
@@ -208,7 +229,9 @@ flowchart LR
     appEditorModel --> coreImageIO
     appEditorModel --> coreLLM
     appEditorModel --> coreLibrary
+    appEditorModel --> coreLog
     appEditorModel --> coreRenderer
+    appHotKeys --> coreLog
     appLibraryView --> coreAssistants
     appLibraryView --> coreImageIO
     appLibraryView --> coreLLM
@@ -220,20 +243,24 @@ flowchart LR
     appNotePrompt --> coreAnnotation
     appQuickStyles --> coreAnnotation
     appQuickStyles --> coreRenderer
+    appScreenRecorder --> coreLibrary
+    appScreenRecorder --> coreLog
+    appScreenRecorder --> coreRecording
     appScrollCaptureSession --> coreScrollStitcher
     appSelectionOverlay --> coreUIRegionDetector
     appSettingsView --> coreChatGPTPlan
     appSettingsView --> coreLLM
     appSettingsView --> coreLibrary
+    appSettingsView --> coreRecording
 ```
 
 `JSONValue.swift` and `Sensitive.swift` are not named directly by any app file.
 
 ## Edge ledger
 
-Line numbers are the first line in the From file where the symbol appears outside a comment or string literal. They reflect commit `d4cea7c` plus the uncommitted scrolling-capture files described in [`README.md`](README.md).
+Line numbers are the first line in the From file where the symbol appears outside a comment or string literal. They reflect commit `cfaed51` plus the uncommitted screen recording change described in [`README.md`](README.md).
 
-### PinpointCore to PinpointCore (26)
+### PinpointCore to PinpointCore (28)
 
 | From | To | Symbols used (first line in the From file) |
 |---|---|---|
@@ -243,14 +270,15 @@ Line numbers are the first line in the From file where the symbol appears outsid
 | `Agent.swift` | `JSONValue.swift` | JSONValue (L83) |
 | `Agent.swift` | `LLM.swift` | ChatMessage (L236), ChatPart (L243), LLMClient (L206), ToolSpec (L44) |
 | `Agent.swift` | `Sensitive.swift` | SensitiveKind (L65) |
-| `Analyzer.swift` | `Annotation.swift` | Annotation (L72), AnnotationKind (L71) |
-| `Analyzer.swift` | `Sensitive.swift` | SensitiveDetector (L43), SensitiveKind (L72), SensitiveRegion (L13) |
+| `Analyzer.swift` | `Annotation.swift` | Annotation (L94), AnnotationKind (L93) |
+| `Analyzer.swift` | `Sensitive.swift` | SensitiveDetector (L65), SensitiveKind (L94), SensitiveRegion (L13) |
 | `Assistants.swift` | `ImageIO.swift` | ImageFiles (L11) |
 | `Assistants.swift` | `JSONValue.swift` | extractJSONObject (L30) |
 | `Assistants.swift` | `LLM.swift` | LLMClient (L7), LLMError (L31) |
 | `ChatGPTPlan.swift` | `Assistants.swift` | Keychain (L119) |
 | `ChatGPTPlan.swift` | `JSONValue.swift` | JSONValue (L71) |
 | `ChatGPTPlan.swift` | `LLM.swift` | ChatMessage (L366), ChatPart (L446), ChatResponse (L412), LLMClient (L357), LLMError (L100), ToolSpec (L366), perform (L243) |
+| `ChatGPTPlan.swift` | `Log.swift` | PinpointLog (L223) |
 | `CodexClient.swift` | `JSONValue.swift` | JSONValue (L37), extractJSONObject (L76) |
 | `CodexClient.swift` | `LLM.swift` | ChatMessage (L50), ChatPart (L79), ChatResponse (L74), LLMClient (L6), LLMError (L117), ToolSpec (L50) |
 | `Handoff.swift` | `Analyzer.swift` | OCRLine (L7) |
@@ -261,94 +289,112 @@ Line numbers are the first line in the From file where the symbol appears outsid
 | `LLM.swift` | `CodexClient.swift` | CodexClient (L281) |
 | `LLM.swift` | `JSONValue.swift` | JSONValue (L10) |
 | `Library.swift` | `Annotation.swift` | Annotation (L17) |
-| `Library.swift` | `ImageIO.swift` | ImageFiles (L60) |
+| `Library.swift` | `ImageIO.swift` | ImageFiles (L72) |
+| `Library.swift` | `Recording.swift` | RecordingGeometry (L111) |
 | `Renderer.swift` | `Annotation.swift` | Annotation (L32), RGBA (L202) |
 
-### Pinpoint to Pinpoint (38)
+### Pinpoint to Pinpoint (45)
 
 | From | To | Symbols used (first line in the From file) |
 |---|---|---|
-| `AppDelegate.swift` | `AppSettings.swift` | AppSettings (L207) |
-| `AppDelegate.swift` | `CaptureService.swift` | CaptureService (L128) |
-| `AppDelegate.swift` | `EditorModel.swift` | EditorModel (L221), pinpointLibraryChanged (L210) |
-| `AppDelegate.swift` | `HotKeys.swift` | HotKeyCenter (L27) |
-| `AppDelegate.swift` | `MainWindow.swift` | MainWindowController (L15), Workspace (L14) |
-| `AppDelegate.swift` | `ScrollCaptureSession.swift` | ScrollCaptureSession (L19) |
-| `AppDelegate.swift` | `SelectionOverlay.swift` | SelectionOverlay (L17), SelectionResult (L166) |
-| `AppDelegate.swift` | `SettingsView.swift` | SettingsView (L318) |
-| `AppSettings.swift` | `DictationSources.swift` | ExternalDictation (L31) |
+| `AppDelegate.swift` | `AppSettings.swift` | AppSettings (L182) |
+| `AppDelegate.swift` | `CaptureService.swift` | CaptureService (L210) |
+| `AppDelegate.swift` | `Countdown.swift` | Countdown (L63) |
+| `AppDelegate.swift` | `EditorModel.swift` | EditorModel (L378), pinpointLibraryChanged (L313) |
+| `AppDelegate.swift` | `HotKeys.swift` | HotKeyCenter (L47) |
+| `AppDelegate.swift` | `MainWindow.swift` | MainWindowController (L18), Workspace (L17) |
+| `AppDelegate.swift` | `ScreenRecorder.swift` | RecordingController (L30) |
+| `AppDelegate.swift` | `ScrollCaptureSession.swift` | ScrollCaptureSession (L22) |
+| `AppDelegate.swift` | `SelectionOverlay.swift` | SelectionOverlay (L20), SelectionResult (L258) |
+| `AppDelegate.swift` | `SettingsView.swift` | SettingsView (L479) |
+| `AppSettings.swift` | `DictationSources.swift` | ExternalDictation (L37) |
 | `CanvasView.swift` | `AppSettings.swift` | AppSettings (L130) |
 | `CanvasView.swift` | `EditorModel.swift` | EditorModel (L12), Tool (L263) |
 | `CanvasView.swift` | `NotePrompt.swift` | NotePromptView (L210) |
-| `EditorModel.swift` | `AppSettings.swift` | AppSettings (L273) |
+| `CaptureService.swift` | `AppSettings.swift` | AppSettings (L105) |
+| `EditorModel.swift` | `AppSettings.swift` | AppSettings (L282) |
 | `EditorModel.swift` | `CanvasView.swift` | CanvasView (L70), ZoomController (L68) |
-| `EditorModel.swift` | `QuickStyles.swift` | QuickStyle (L192) |
+| `EditorModel.swift` | `QuickStyles.swift` | QuickStyle (L201) |
 | `EditorView.swift` | `AppDelegate.swift` | AppDelegate (L71) |
 | `EditorView.swift` | `AppSettings.swift` | AppSettings (L7) |
 | `EditorView.swift` | `EditorModel.swift` | EditorModel (L6), LogEntry (L85) |
-| `LibraryView.swift` | `AppSettings.swift` | AppSettings (L69) |
+| `LibraryView.swift` | `AppSettings.swift` | AppSettings (L76) |
 | `LibraryView.swift` | `EditorModel.swift` | pinpointLibraryChanged (L19) |
-| `MainWindow.swift` | `AppDelegate.swift` | AppDelegate (L82) |
-| `MainWindow.swift` | `AppSettings.swift` | AppSettings (L54) |
-| `MainWindow.swift` | `CanvasView.swift` | CanvasScrollView (L189), ZoomController (L405) |
-| `MainWindow.swift` | `EditorModel.swift` | EditorModel (L11), Tool (L122), pinpointLibraryChanged (L20) |
-| `MainWindow.swift` | `EditorView.swift` | AssistantPanel (L198) |
-| `MainWindow.swift` | `LibraryView.swift` | LibraryModel (L10), LibraryView (L62) |
-| `MainWindow.swift` | `QuickStyles.swift` | QuickStyle (L239) |
+| `LibraryView.swift` | `MainWindow.swift` | PlayBadge (L180) |
+| `MainWindow.swift` | `AppDelegate.swift` | AppDelegate (L84) |
+| `MainWindow.swift` | `AppSettings.swift` | AppSettings (L56) |
+| `MainWindow.swift` | `CanvasView.swift` | CanvasScrollView (L193), ZoomController (L424) |
+| `MainWindow.swift` | `EditorModel.swift` | EditorModel (L11), Tool (L125), pinpointLibraryChanged (L20) |
+| `MainWindow.swift` | `EditorView.swift` | AssistantPanel (L202) |
+| `MainWindow.swift` | `LibraryView.swift` | LibraryModel (L10), LibraryView (L64) |
+| `MainWindow.swift` | `QuickStyles.swift` | QuickStyle (L243) |
 | `NotePrompt.swift` | `AppSettings.swift` | AppSettings (L69) |
 | `NotePrompt.swift` | `DictationSources.swift` | ExternalDictation (L19) |
 | `NotePrompt.swift` | `EditorModel.swift` | EditorModel (L7) |
 | `NotePrompt.swift` | `SpeechDictation.swift` | SpeechDictation (L8) |
+| `ScreenRecorder.swift` | `AppSettings.swift` | AppSettings (L103) |
+| `ScreenRecorder.swift` | `CaptureService.swift` | CaptureService (L93) |
+| `ScreenRecorder.swift` | `Countdown.swift` | Countdown (L97) |
 | `ScrollCaptureSession.swift` | `CaptureService.swift` | CaptureError (L37), CaptureService (L36) |
-| `SelectionOverlay.swift` | `CaptureService.swift` | CaptureService (L122), WindowInfo (L6) |
+| `SelectionOverlay.swift` | `CaptureService.swift` | CaptureService (L125), WindowInfo (L6) |
 | `SettingsView.swift` | `AppSettings.swift` | AppSettings (L6) |
-| `SettingsView.swift` | `DictationSources.swift` | AudioInputs (L96), ExternalDictation (L86) |
+| `SettingsView.swift` | `DictationSources.swift` | AudioInputs (L110), ExternalDictation (L100) |
 | `SpeechDictation.swift` | `AppSettings.swift` | AppSettings (L56) |
 | `SpeechDictation.swift` | `DictationSources.swift` | AudioInputs (L57) |
 | `main.swift` | `AppDelegate.swift` | AppDelegate (L4) |
 
-### Pinpoint to PinpointCore (37)
+### Pinpoint to PinpointCore (47)
 
 | From | To | Symbols used (first line in the From file) |
 |---|---|---|
-| `AppDelegate.swift` | `Analyzer.swift` | Analysis (L238), Analyzer (L238) |
-| `AppDelegate.swift` | `Assistants.swift` | Assistants (L243) |
-| `AppDelegate.swift` | `ImageIO.swift` | ImageFiles (L211) |
-| `AppDelegate.swift` | `LLM.swift` | LLMClient (L231), LLMError (L308) |
-| `AppDelegate.swift` | `Library.swift` | CaptureMeta (L228), LibraryStore (L12) |
-| `AppSettings.swift` | `Assistants.swift` | Keychain (L65) |
-| `AppSettings.swift` | `ChatGPTPlan.swift` | ChatGPTAccount (L74), ChatGPTPlanClient (L87), ModelPicker (L44) |
-| `AppSettings.swift` | `CodexClient.swift` | CodexClient (L75) |
-| `AppSettings.swift` | `LLM.swift` | LLMClient (L84), LLMError (L86), ProviderKind (L10), ProviderSettings (L11) |
+| `AppDelegate.swift` | `Analyzer.swift` | Analysis (L395), Analyzer (L395) |
+| `AppDelegate.swift` | `Assistants.swift` | Assistants (L404) |
+| `AppDelegate.swift` | `ImageIO.swift` | ImageFiles (L314) |
+| `AppDelegate.swift` | `LLM.swift` | LLMClient (L388), LLMError (L469) |
+| `AppDelegate.swift` | `Library.swift` | CaptureMeta (L334), LibraryError (L199), LibraryStore (L15) |
+| `AppDelegate.swift` | `Log.swift` | PinpointLog (L56) |
+| `AppDelegate.swift` | `Recording.swift` | CaptureDelay (L119) |
+| `AppSettings.swift` | `Assistants.swift` | Keychain (L76) |
+| `AppSettings.swift` | `ChatGPTPlan.swift` | ChatGPTAccount (L85), ChatGPTPlanClient (L98), ModelPicker (L50) |
+| `AppSettings.swift` | `CodexClient.swift` | CodexClient (L86) |
+| `AppSettings.swift` | `LLM.swift` | LLMClient (L95), LLMError (L97), ProviderKind (L10), ProviderSettings (L11) |
+| `AppSettings.swift` | `Recording.swift` | CaptureDelay (L63) |
 | `CanvasView.swift` | `Annotation.swift` | Annotation (L16) |
 | `CanvasView.swift` | `Renderer.swift` | Renderer (L54) |
-| `CaptureService.swift` | `Renderer.swift` | Renderer (L127) |
-| `EditorModel.swift` | `Agent.swift` | AgentState (L344), EditAgent (L345) |
-| `EditorModel.swift` | `Analyzer.swift` | Analysis (L127), Analyzer (L275) |
+| `CaptureService.swift` | `Recording.swift` | RecordingGeometry (L178) |
+| `CaptureService.swift` | `Renderer.swift` | Renderer (L128) |
+| `EditorModel.swift` | `Agent.swift` | AgentState (L353), EditAgent (L354) |
+| `EditorModel.swift` | `Analyzer.swift` | Analysis (L136), Analyzer (L284) |
 | `EditorModel.swift` | `Annotation.swift` | Annotation (L52), AnnotationKind (L34), RGBA (L55) |
-| `EditorModel.swift` | `Assistants.swift` | Assistants (L315) |
+| `EditorModel.swift` | `Assistants.swift` | Assistants (L324) |
 | `EditorModel.swift` | `Handoff.swift` | Handoff (L93) |
-| `EditorModel.swift` | `ImageIO.swift` | ImageFiles (L118) |
-| `EditorModel.swift` | `LLM.swift` | LLMClient (L307) |
+| `EditorModel.swift` | `ImageIO.swift` | ImageFiles (L127) |
+| `EditorModel.swift` | `LLM.swift` | LLMClient (L316) |
 | `EditorModel.swift` | `Library.swift` | CaptureMeta (L51), LibraryStore (L48) |
-| `EditorModel.swift` | `Renderer.swift` | Renderer (L119) |
-| `LibraryView.swift` | `Assistants.swift` | Assistants (L78), GuideBuilder (L104), GuideStep (L92) |
+| `EditorModel.swift` | `Log.swift` | PinpointLog (L290) |
+| `EditorModel.swift` | `Renderer.swift` | Renderer (L128) |
+| `HotKeys.swift` | `Log.swift` | PinpointLog (L18) |
+| `LibraryView.swift` | `Assistants.swift` | Assistants (L85), GuideBuilder (L111), GuideStep (L99) |
 | `LibraryView.swift` | `ImageIO.swift` | ImageFiles (L47) |
-| `LibraryView.swift` | `LLM.swift` | LLMClient (L68) |
+| `LibraryView.swift` | `LLM.swift` | LLMClient (L75) |
 | `LibraryView.swift` | `Library.swift` | CaptureMeta (L8), LibraryStore (L7) |
-| `MainWindow.swift` | `Annotation.swift` | AnnotationKind (L231), RGBA (L332) |
-| `MainWindow.swift` | `ImageIO.swift` | ImageFiles (L176) |
+| `MainWindow.swift` | `Annotation.swift` | AnnotationKind (L235), RGBA (L336) |
+| `MainWindow.swift` | `ImageIO.swift` | ImageFiles (L180) |
 | `MainWindow.swift` | `Library.swift` | CaptureMeta (L25), LibraryStore (L9) |
-| `MainWindow.swift` | `Renderer.swift` | Renderer (L453) |
+| `MainWindow.swift` | `Renderer.swift` | Renderer (L472) |
 | `NotePrompt.swift` | `Annotation.swift` | Annotation (L23) |
 | `QuickStyles.swift` | `Annotation.swift` | Annotation (L56), AnnotationKind (L13), RGBA (L6) |
 | `QuickStyles.swift` | `Renderer.swift` | Renderer (L65) |
+| `ScreenRecorder.swift` | `Library.swift` | CaptureMeta (L84), LibraryError (L196), LibraryStore (L81) |
+| `ScreenRecorder.swift` | `Log.swift` | PinpointLog (L42) |
+| `ScreenRecorder.swift` | `Recording.swift` | RecordingGeometry (L110) |
 | `ScrollCaptureSession.swift` | `ScrollStitcher.swift` | ScrollStitcher (L21) |
-| `SelectionOverlay.swift` | `UIRegionDetector.swift` | UIRegionDetector (L89) |
-| `SettingsView.swift` | `ChatGPTPlan.swift` | ChatGPTAccount (L132), ModelPicker (L122) |
+| `SelectionOverlay.swift` | `UIRegionDetector.swift` | UIRegionDetector (L91) |
+| `SettingsView.swift` | `ChatGPTPlan.swift` | ChatGPTAccount (L156), ModelPicker (L146) |
 | `SettingsView.swift` | `LLM.swift` | ProviderKind (L23), ProviderSettings (L15) |
-| `SettingsView.swift` | `Library.swift` | LibraryStore (L110) |
+| `SettingsView.swift` | `Library.swift` | LibraryStore (L127) |
+| `SettingsView.swift` | `Recording.swift` | CaptureDelay (L72) |
 
 ## What the graph leaves out
 
-System frameworks (AppKit, SwiftUI, Vision, ScreenCaptureKit, Network, CryptoKit and others) are not drawn. One candidate edge was rejected after inspection: the name `perform` in `SelectionOverlay.swift:311` is a private method there, not the internal `perform(_:session:)` in `LLM.swift:62`, which the app could not call anyway. Nested types that share a name across files (two `Coordinator` classes, in `CanvasView.swift:356` and `MainWindow.swift:170`) were excluded from matching so they do not create false edges.
+System frameworks (AppKit, SwiftUI, Vision, ScreenCaptureKit, Network, CryptoKit and others) are not drawn. One candidate edge was rejected after inspection: the name `perform` in `SelectionOverlay.swift:324` is a private method there, not the internal `perform(_:session:)` in `LLM.swift:62`, which the app could not call anyway. Nested types that share a name across files (two `Coordinator` classes, in `CanvasView.swift:360` and `MainWindow.swift:174`) were excluded from matching so they do not create false edges.

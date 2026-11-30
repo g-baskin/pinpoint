@@ -49,10 +49,10 @@ final class LibraryModel: ObservableObject {
         status = "Copied."
     }
 
-    /// Copies the image's file path as text, for pasting into a coding CLI in the terminal.
+    /// Copies the file path (the video for recordings) as text, for pasting into a coding CLI in the terminal.
     func copyPath(_ id: UUID) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(store.bestURL(id).path, forType: .string)
+        NSPasteboard.general.setString(store.shareURL(id).path, forType: .string)
         status = "Copied the file path."
     }
 
@@ -177,6 +177,7 @@ struct LibraryView: View {
                 }
                 .frame(height: 120).frame(maxWidth: .infinity)
                 .background(Color.black.opacity(0.06))
+                .overlay { if m.isRecording { PlayBadge() } }
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 if let o = order {
                     Text("\(o + 1)").font(.caption.bold()).foregroundStyle(.white)
@@ -193,16 +194,15 @@ struct LibraryView: View {
         .onTapGesture(count: 2) { open(m.id) }
         .onTapGesture { model.toggle(m.id, extend: NSEvent.modifierFlags.contains(.command) || NSEvent.modifierFlags.contains(.shift)) }
         .contextMenu {
-            Button("Open in Editor") { open(m.id) }
-            Button("Copy Image") { model.copy(m.id) }
+            Button(m.isRecording ? "Play Recording" : "Open in Editor") { open(m.id) }
+            Button(m.isRecording ? "Copy Preview Image" : "Copy Image") { model.copy(m.id) }
             Button("Copy File Path") { model.copyPath(m.id) }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.store.folder(m.id)]) }
             Divider()
             Button("Move to Trash", role: .destructive) { model.delete(model.selection.contains(m.id) ? model.selection : [m.id]) }
         }
         .onDrag {
-            NSItemProvider(contentsOf: FileManager.default.fileExists(atPath: model.store.renderedURL(m.id).path)
-                           ? model.store.renderedURL(m.id) : model.store.originalURL(m.id)) ?? NSItemProvider()
+            NSItemProvider(contentsOf: model.store.shareURL(m.id)) ?? NSItemProvider()
         }
     }
 }
