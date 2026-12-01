@@ -66,7 +66,9 @@ internal sealed class CanvasView : FrameworkElement
             if (i >= 0) items[i] = p; else items.Add(p);
         }
         var fresh = AnnotationRenderer.Build(items, _model.ImageSize, _model.Pixelated);
-        _children[0] = fresh;
+        // VisualCollection's indexer throws if the slot is occupied, so swap the child out explicitly.
+        _children.RemoveAt(0);
+        _children.Insert(0, fresh);
         _items = fresh;
         DrawOverlay(items);
         Cursor = ToolCursor;

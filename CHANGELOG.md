@@ -10,6 +10,7 @@ and versions go up by the size of the release: small changes add 1 to the last n
 ### Fixed
 
 - Copy Image in the recent captures strip and the library now also copies the image's file, so pasting into a terminal or Finder works (a terminal gets the file path), not just pasting into image apps. The strip also says when a copy worked or why it didn't.
+- Windows: capturing no longer fails with "Couldn't capture the screen. Specified index is already in use" when the editor opens. The capture was saved to the library, but the editor couldn't show it.
 
 ## [0.4.1] - 2026-11-30
 

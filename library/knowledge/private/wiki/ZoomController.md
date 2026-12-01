@@ -61,7 +61,7 @@ final class ZoomController: ObservableObject {
 
 ## Windows
 
-No separate type. `CanvasHost` in `windows/src/Pinpoint.App/CanvasView.cs:312-371` zooms the canvas with a layout transform.
+No separate type. `CanvasHost` in `windows/src/Pinpoint.App/CanvasView.cs:323-381` zooms the canvas with a layout transform.
 
 ## Related
 

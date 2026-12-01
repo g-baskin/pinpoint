@@ -162,7 +162,7 @@ The markup model is shared: `Annotation`, `AnnotationKind`, the defaults and not
 | Topic | Windows behaviour | Where |
 |---|---|---|
 | Canvas | `CanvasView`, a WPF `FrameworkElement` in image pixels inside a zooming `CanvasHost` scroll viewer | `windows/src/Pinpoint.App/CanvasView.cs` |
-| Tools and keys | The same thirteen tools and single-key shortcuts; the note tool is labelled "Note pin". Delete or Backspace removes, Escape clears, arrows nudge | `EditorModel.cs:13-31`, `CanvasView.cs:288-295` |
+| Tools and keys | The same thirteen tools and single-key shortcuts; the note tool is labelled "Note pin". Delete or Backspace removes, Escape clears, arrows nudge | `EditorModel.cs:13-31`, `CanvasView.cs:299-307` |
 | Highlight | A translucent fill at 40% alpha instead of a multiply blend, which WPF lacks | `Rendering.cs:173-175` |
 | Blur | Still pixelation: `PixelImage.Pixelated` in the core makes the copy once when the editor opens | `windows/src/Pinpoint.Core/Images.cs:122`, `EditorModel.cs:85` |
 | Text | Drawn in Segoe UI | `Rendering.cs` |
