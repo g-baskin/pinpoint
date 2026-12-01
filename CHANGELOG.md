@@ -7,6 +7,10 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ## [Unreleased]
 
+### Fixed
+
+- Copy Image in the recent captures strip and the library now also copies the image's file, so pasting into a terminal or Finder works (a terminal gets the file path), not just pasting into image apps. The strip also says when a copy worked or why it didn't.
+
 ## [0.4.1] - 2026-11-30
 
 Pinpoint is now licensed under the GNU AGPL-3.0: it stays free, with no account and no subscription, and anyone can build on it as long as changed versions they share or run as a service stay open under the same licence. The library also gets clearer: opening a capture whose files are missing now says so, long status messages can be read in full, and a spinner shows while a recording handoff is prepared. Download `Pinpoint-0.4.1.zip` and install it over 0.4.0; your permission, settings, keys and captures carry over. The Windows preview is `Pinpoint-Windows-0.4.1-x64.zip` or `-arm64.zip`, and it still hasn't been tested on Windows.

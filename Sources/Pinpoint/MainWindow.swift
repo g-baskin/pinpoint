@@ -388,7 +388,10 @@ struct TrayView: View {
                     TextField("Search", text: $library.query).textFieldStyle(.plain).font(.caption)
                 }
                 .frame(width: 140)
-                Text("\(library.filtered.count) captures").font(.caption2).foregroundStyle(.secondary)
+                // The tray's copy actions report here; otherwise their status only shows in Library mode.
+                Text(library.status.isEmpty ? "\(library.filtered.count) captures" : library.status)
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                    .help(library.status)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 8) {

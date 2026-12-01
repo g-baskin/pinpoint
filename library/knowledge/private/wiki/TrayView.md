@@ -56,7 +56,8 @@ struct ZoomControls: View {
 
 ## Behaviour
 
-- Shows up to 150 filtered thumbnails, outlining the open capture; click calls `ws.open(id:)`, which plays a recording in the default video player; the context menu offers Copy Image (Copy Preview Image for a recording), Copy File Path (the video's path for a recording, through `LibraryStore.shareURL`), Show in Finder and Move to Trash (`MainWindow.swift:377-397`).
+- Shows up to 150 filtered thumbnails, outlining the open capture; click calls `ws.open(id:)`, which plays a recording in the default video player; the context menu offers Copy Image (Copy Preview Image for a recording), Copy File Path (the video's path for a recording, through `LibraryStore.shareURL`), Show in Finder and Move to Trash (`MainWindow.swift:397-418`).
+- Under the search field it shows [[LibraryModel]]'s status when there is one (such as a copy result), else the capture count, with the full text in a tooltip (`MainWindow.swift:391-394`).
 - A recording gets a 20 pt `PlayBadge` and the tooltip "<name> (recording)" (`MainWindow.swift:386`, `:389`).
 - `PlayBadge`: a white `play.fill` symbol on a 60% black circle, sized from `size`, with the accessibility label "Recording" (`MainWindow.swift:410-421`).
 - `ZoomControls`: zoom out and in by 1.25, percent label, Fit and 100% (`MainWindow.swift:423-436`).

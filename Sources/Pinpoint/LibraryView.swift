@@ -46,9 +46,11 @@ final class LibraryModel: ObservableObject {
     }
 
     func copy(_ id: UUID) {
-        guard let img = store.bestImage(id), let d = ImageFiles.encode(img) else { return }
-        NSPasteboard.general.clearContents(); NSPasteboard.general.setData(d, forType: .png)
-        status = "Copied."
+        guard let img = store.bestImage(id), Clipboard.writeImage(img, fileURL: store.bestURL(id)) else {
+            status = "Couldn't copy that capture: its image is missing or unreadable."
+            return
+        }
+        status = "Copied the image. In a terminal it pastes as the file path."
     }
 
     /// Copies the file path (the video for recordings) as text, for pasting into a coding CLI in the terminal.

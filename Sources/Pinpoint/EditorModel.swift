@@ -238,16 +238,9 @@ final class EditorModel: ObservableObject {
     func copyImage(includeNotesPanel: Bool = true) {
         guard let flat = flattened() else { return }
         let img = includeNotesPanel ? Renderer.withNotesPanel(flat, annotations: annotations) : flat
-        let ns = NSImage(cgImage: img, size: NSSize(width: img.width, height: img.height))
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        if let png = ImageFiles.encode(img) {
-            let item = NSPasteboardItem()
-            item.setData(png, forType: .png)
-            if let tiff = ns.tiffRepresentation { item.setData(tiff, forType: .tiff) }
-            pb.writeObjects([item])
-        } else {
-            pb.writeObjects([ns])
+        if !Clipboard.writeImage(img) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.writeObjects([NSImage(cgImage: img, size: NSSize(width: img.width, height: img.height))])
         }
         let hasNotes = !Renderer.noteNumbers(annotations).isEmpty
         info(includeNotesPanel && hasNotes ? "Copied the image with your markup and notes panel — paste it anywhere." : "Copied the image with your markup.")

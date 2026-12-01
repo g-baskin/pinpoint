@@ -49,19 +49,25 @@ public enum ImageFiles {
     public static func downscaled(_ image: CGImage, maxDimension: Int) -> (CGImage, CGFloat)
     public static func forModel(_ image: CGImage, maxDimension: Int = 1568) -> (data: Data, scale: CGFloat, size: CGSize)
 }
+
+public enum Clipboard {
+    @discardableResult
+    public static func writeImage(_ image: CGImage, fileURL: URL? = nil, to pasteboard: NSPasteboard = .general) -> Bool
+}
 ```
 
 ## Behaviour
 
-- `write` throws an `NSError` in domain "Pinpoint" when encoding fails and writes atomically (`Sources/PinpointCore/ImageIO.swift:21-26`).
-- `downscaled` returns the image and scale (at most 1) so the long edge is at most `maxDimension` (`ImageIO.swift:29-41`).
-- `forModel` returns PNG bytes, the scale from original to sent pixels, and the sent size (`ImageIO.swift:44-48`); [[EditAgent]] uses the scale for [[AgentToolbox]] coordinates.
+- `write` throws an `NSError` in domain "Pinpoint" when encoding fails and writes atomically (`Sources/PinpointCore/ImageIO.swift:38-43`).
+- `downscaled` returns the image and scale (at most 1) so the long edge is at most `maxDimension` (`ImageIO.swift:46-58`).
+- `forModel` returns PNG bytes, the scale from original to sent pixels, and the sent size (`ImageIO.swift:61-65`); [[EditAgent]] uses the scale for [[AgentToolbox]] coordinates.
+- `Clipboard.writeImage` clears the pasteboard and writes one item with PNG and TIFF, plus a `public.file-url` when `fileURL` is given. Image apps paste the pixels, while terminals and Finder, which can't take image data, get the file (a terminal pastes its path). It returns false when PNG encoding or the write fails (`ImageIO.swift:7-22`).
 
 ## Called by
 
 - [[LibraryStore]] for originals, renders and thumbnails (`Sources/PinpointCore/Library.swift:60`, `:72`, `:84-85`, `:99-103`).
 - [[EditAgent]], [[Assistants]], [[GuideBuilder]] (`Agent.swift:213`, `Assistants.swift:11`, `:80`).
-- [[EditorModel]] copy and export; [[AppDelegate]] copy after capture and Open Image; [[LibraryModel]] copy; `ShareButton` in [[MainView]].
+- [[EditorModel]] copy (through `Clipboard.writeImage`, without a file) and export; [[AppDelegate]] copy after capture and Open Image; [[LibraryModel]] copy (through `Clipboard.writeImage`, with the capture's best image file); `ShareButton` in [[MainView]].
 
 ## Windows
 

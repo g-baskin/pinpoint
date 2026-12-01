@@ -4,6 +4,23 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
+public enum Clipboard {
+    /// Writes one item with PNG and TIFF, plus the file's URL when given: image apps paste the pixels,
+    /// while terminals and Finder, which can't take image data, get the file.
+    @discardableResult
+    public static func writeImage(_ image: CGImage, fileURL: URL? = nil, to pasteboard: NSPasteboard = .general) -> Bool {
+        guard let png = ImageFiles.encode(image) else { return false }
+        let item = NSPasteboardItem()
+        item.setData(png, forType: .png)
+        if let tiff = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height)).tiffRepresentation {
+            item.setData(tiff, forType: .tiff)
+        }
+        if let fileURL { item.setString(fileURL.absoluteString, forType: .fileURL) }
+        pasteboard.clearContents()
+        return pasteboard.writeObjects([item])
+    }
+}
+
 public enum ImageFiles {
     public static func load(_ url: URL) -> CGImage? {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }

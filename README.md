@@ -29,6 +29,8 @@ Requires macOS 14 or later, on Apple silicon or Intel.
 
 Each release lists a SHA-256 checksum. To check your download, run `shasum -a 256 Pinpoint-<version>.zip` and compare.
 
+A Windows preview is also on the releases page (`Pinpoint-Windows-<version>-x64.zip` or `-arm64.zip`). See [`windows/README.md`](windows/README.md) for how it differs and how to build it.
+
 ### Build from source
 
 Requires macOS 14 or later and Swift 5.10 or later (Xcode, or Apple's Command Line Tools: `xcode-select --install`).
@@ -95,7 +97,7 @@ Pinpoint doesn't send crash reports or usage data anywhere, so please tell us wh
 
 Contributions are welcome. Work happens on the `dev` branch, so open pull requests against `dev`.
 
-- Run every check with `scripts/check.sh`, or just the tests with `swift test`. `scripts/release.sh` builds the universal download zip into `dist/`. App logic lives in `Sources/PinpointCore` (unit-tested), and the AppKit/SwiftUI app in `Sources/Pinpoint`.
+- Run every check with `scripts/check.sh`, or just the tests with `swift test`. `scripts/check.sh` needs [ShellCheck](https://www.shellcheck.net/) (`brew install shellcheck`). It also runs the Windows checks when the .NET 8 SDK is installed, and skips them otherwise. `scripts/release.sh` builds the universal download zip into `dist/`. App logic lives in `Sources/PinpointCore` (unit-tested), and the AppKit/SwiftUI app in `Sources/Pinpoint`.
 - Project docs live in [`library/`](library/): the [glossary](library/knowledge/private/glossary/glossary.md), [decision records](library/knowledge/private/architecture/) and in-depth guides.
 - **Adding an agent tool:** add a `ToolSpec` to `AgentToolbox.tools`, handle it in `execute`, and add a test in `Tests/PinpointCoreTests`.
 - **Adding a markup kind:** add a case to `AnnotationKind`, draw it in `Renderer.draw`, and add a `Tool` case in `EditorModel.swift`.
@@ -108,12 +110,18 @@ For maintainers cutting a new version:
 2. In `CHANGELOG.md`, move the `## [Unreleased]` entries under a new `## [x.y.z] - YYYY-MM-DD` heading, leaving an empty Unreleased section.
 3. Run `scripts/check.sh`, commit, and push `dev`. Then fast-forward merge `dev` into `main` and push `main`.
 4. On `main`, run `scripts/release.sh`. It builds a universal (Apple silicon and Intel) app, ad-hoc signs it, and writes `dist/Pinpoint-x.y.z.zip` and `dist/Pinpoint-x.y.z.zip.sha256`.
-5. Tag and publish, using that version's CHANGELOG section as the notes:
+5. Then run `windows/scripts/release.sh` (needs the .NET 8 SDK). It writes `dist/Pinpoint-Windows-x.y.z-x64.zip` and `-arm64.zip`, each with a `.sha256`. Run it second, because `scripts/release.sh` clears `dist/`.
+6. Tag and publish all six files, using that version's CHANGELOG section as the notes:
 
    ```sh
-   gh release create vx.y.z dist/Pinpoint-x.y.z.zip dist/Pinpoint-x.y.z.zip.sha256 \
-     --target main --title "Pinpoint x.y.z" --notes "<the version's CHANGELOG section>"
+   gh release create vx.y.z \
+     dist/Pinpoint-x.y.z.zip dist/Pinpoint-x.y.z.zip.sha256 \
+     dist/Pinpoint-Windows-x.y.z-x64.zip dist/Pinpoint-Windows-x.y.z-x64.zip.sha256 \
+     dist/Pinpoint-Windows-x.y.z-arm64.zip dist/Pinpoint-Windows-x.y.z-arm64.zip.sha256 \
+     --target main --title "Pinpoint x.y.z" --notes-file <file with the version's CHANGELOG section>
    ```
+
+7. Check that the release is marked Latest with all six files attached.
 
 Don't change the bundle id or switch `scripts/release.sh` to per-build signing: the fixed designated requirement is what keeps users' Screen Recording permission across updates. Downloads are not notarized yet.
 

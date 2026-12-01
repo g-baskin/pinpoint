@@ -676,3 +676,28 @@ final class KeyPresenceTests: XCTestCase {
         XCTAssertEqual(d.dictionary(forKey: "savedSecretAccounts") as? [String: Bool], ["openai": false, "anthropic": false])
     }
 }
+
+final class ClipboardTests: XCTestCase {
+    func testWriteImageAddsImageDataAndFileURL() throws {
+        let pb = NSPasteboard(name: NSPasteboard.Name("pinpoint-test-\(UUID().uuidString)"))
+        defer { pb.releaseGlobally() }
+        let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("\(UUID().uuidString).png")
+        try ImageFiles.write(makeImage(width: 40, height: 30), to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        XCTAssertTrue(Clipboard.writeImage(makeImage(width: 40, height: 30), fileURL: file, to: pb))
+        let types = Set(pb.types ?? [])
+        XCTAssertTrue(types.isSuperset(of: [.png, .tiff, .fileURL]))
+        let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        XCTAssertEqual(urls?.first?.standardizedFileURL, file.standardizedFileURL)
+        XCTAssertNotNil(NSImage(pasteboard: pb))
+    }
+
+    func testWriteImageWithoutFileHasNoFileURL() {
+        let pb = NSPasteboard(name: NSPasteboard.Name("pinpoint-test-\(UUID().uuidString)"))
+        defer { pb.releaseGlobally() }
+        XCTAssertTrue(Clipboard.writeImage(makeImage(width: 20, height: 20), to: pb))
+        XCTAssertFalse((pb.types ?? []).contains(.fileURL))
+        XCTAssertTrue((pb.types ?? []).contains(.png))
+    }
+}
