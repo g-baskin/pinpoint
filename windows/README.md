@@ -1,6 +1,8 @@
 # Pinpoint for Windows
 
-A Windows version of Pinpoint, built with C# / .NET 8 and WPF. It's a preview: it hasn't been tested on Windows yet. Download it from the releases page as `Pinpoint-Windows-<version>-x64.zip` or `-arm64.zip`.
+A Windows version of Pinpoint, built with C# / .NET 8 and WPF. It's a preview: it hasn't been tested on Windows yet. Download it from the releases page as `Pinpoint-Windows-<version>-x64.zip` or `-arm64.zip`, unzip it and open `Pinpoint.exe`.
+
+It isn't code-signed yet, so on first launch Windows warns that it's from an unknown publisher ("Windows protected your PC"). Click **More info**, then **Run anyway**. If a box says the publisher couldn't be verified, click **Run**.
 
 ## Layout
 

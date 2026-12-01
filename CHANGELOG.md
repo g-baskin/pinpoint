@@ -9,7 +9,7 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ## [0.4.2] - 2026-12-01
 
-Two fixes. Copy Image now also copies the image's file, so pasting into a terminal or Finder works, and the recent captures strip says whether the copy worked. On Windows, the editor now opens after a capture instead of failing with "Specified index is already in use". Download `Pinpoint-0.4.2.zip` and install it over 0.4.1; your permission, settings, keys and captures carry over. The Windows preview is `Pinpoint-Windows-0.4.2-x64.zip` or `-arm64.zip`.
+Two fixes. Copy Image now also copies the image's file, so pasting into a terminal or Finder works, and the recent captures strip says whether the copy worked. On Windows, the editor now opens after a capture instead of failing with "Specified index is already in use". Download `Pinpoint-0.4.2.zip` and install it over 0.4.1; your permission, settings, keys and captures carry over. The Windows preview is `Pinpoint-Windows-0.4.2-x64.zip` or `-arm64.zip`. It isn't code-signed yet, so the first launch shows "Windows protected your PC": click **More info**, then **Run anyway**.
 
 ### Fixed
 

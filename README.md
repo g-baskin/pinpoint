@@ -29,7 +29,15 @@ Requires macOS 14 or later, on Apple silicon or Intel.
 
 Each release lists a SHA-256 checksum. To check your download, run `shasum -a 256 Pinpoint-<version>.zip` and compare.
 
-A Windows preview is also on the releases page (`Pinpoint-Windows-<version>-x64.zip` or `-arm64.zip`). See [`windows/README.md`](windows/README.md) for how it differs and how to build it.
+### Windows preview
+
+Requires Windows 10 or 11.
+
+1. Download `Pinpoint-Windows-<version>-x64.zip` (most PCs) or `-arm64.zip` (Arm PCs) from the [latest release](https://github.com/g-baskin/pinpoint/releases/latest) and unzip it.
+2. Open `Pinpoint.exe`. Nothing else needs installing.
+3. Pinpoint isn't code-signed yet, so the first time you open it Windows warns that it's from an unknown publisher ("Windows protected your PC"). Click **More info**, then **Run anyway**. If a box says the publisher couldn't be verified, click **Run**. You only need to do this once per version.
+
+To check your download, run `Get-FileHash Pinpoint-Windows-<version>-x64.zip` in PowerShell and compare it with the `.sha256` file. See [`windows/README.md`](windows/README.md) for how the Windows app differs and how to build it.
 
 ### Build from source
 
