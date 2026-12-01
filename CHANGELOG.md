@@ -7,6 +7,10 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-01
+
+Scrolling captures now open readable: a long page opens at its full width at the top, and you scroll down through it, instead of being shrunk to a sliver. On Windows, Pinpoint adds itself to the Start menu, can open when you sign in, and tells you when a new version is out (a once-a-day check of GitHub's latest version number that never downloads or installs anything; turn it off in Settings > Windows). Download `Pinpoint-0.4.5.zip` and install it over 0.4.2; your permission, settings, keys and captures carry over. The Windows preview is `Pinpoint-Windows-0.4.5-x64.zip` or `-arm64.zip`: quit Pinpoint and replace the folder. It isn't code-signed yet, so the first launch shows "Windows protected your PC": click **More info**, then **Run anyway**.
+
 ### Added
 
 - Windows: Pinpoint adds itself to the Start menu. Turn it off in Settings > Windows > Add Pinpoint to the Start menu.
@@ -197,7 +201,8 @@ The first public release of Pinpoint: a native macOS screenshot and markup app w
 - ChatGPT sign-in no longer shares state unsafely between threads while it waits for the browser callback or refreshes a token.
 - Reading microphone names for built-in dictation no longer passes an unsafe pointer to CoreAudio.
 
-[Unreleased]: https://github.com/g-baskin/pinpoint/compare/v0.4.2...dev
+[Unreleased]: https://github.com/g-baskin/pinpoint/compare/v0.4.5...dev
+[0.4.5]: https://github.com/g-baskin/pinpoint/compare/v0.4.2...v0.4.5
 [0.4.2]: https://github.com/g-baskin/pinpoint/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/g-baskin/pinpoint/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/g-baskin/pinpoint/compare/v0.3.0...v0.4.0
