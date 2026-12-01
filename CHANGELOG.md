@@ -7,6 +7,10 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-01
+
+Two fixes. Copy Image now also copies the image's file, so pasting into a terminal or Finder works, and the recent captures strip says whether the copy worked. On Windows, the editor now opens after a capture instead of failing with "Specified index is already in use". Download `Pinpoint-0.4.2.zip` and install it over 0.4.1; your permission, settings, keys and captures carry over. The Windows preview is `Pinpoint-Windows-0.4.2-x64.zip` or `-arm64.zip`.
+
 ### Fixed
 
 - Copy Image in the recent captures strip and the library now also copies the image's file, so pasting into a terminal or Finder works (a terminal gets the file path), not just pasting into image apps. The strip also says when a copy worked or why it didn't.
@@ -178,7 +182,8 @@ The first public release of Pinpoint: a native macOS screenshot and markup app w
 - ChatGPT sign-in no longer shares state unsafely between threads while it waits for the browser callback or refreshes a token.
 - Reading microphone names for built-in dictation no longer passes an unsafe pointer to CoreAudio.
 
-[Unreleased]: https://github.com/g-baskin/pinpoint/compare/v0.4.1...dev
+[Unreleased]: https://github.com/g-baskin/pinpoint/compare/v0.4.2...dev
+[0.4.2]: https://github.com/g-baskin/pinpoint/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/g-baskin/pinpoint/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/g-baskin/pinpoint/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/g-baskin/pinpoint/compare/v0.2.4...v0.3.0
