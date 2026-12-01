@@ -299,13 +299,19 @@ final class ZoomController: ObservableObject {
     @Published var percent: Int = 100
     @Published var fitMode = true
 
-    func fit() {
+    /// Fits the image; a long scrolling capture fits its width (or height) and scrolls. `scrollToStart` shows its top-left.
+    func fit(scrollToStart: Bool = true) {
         guard let sv = scrollView, let doc = sv.documentView else { return }
         let avail = sv.contentView.bounds.size.applying(CGAffineTransform(scaleX: sv.magnification, y: sv.magnification))
         let size = doc.frame.size
         guard size.width > 0, size.height > 0, avail.width > 0 else { return }
-        let m = min((avail.width - 40) / size.width, (avail.height - 40) / size.height, 1)
+        let m = ZoomFit.scale(image: size, available: CGSize(width: avail.width - 40, height: avail.height - 40), maxScale: 1)
         sv.magnification = max(sv.minMagnification, m)
+        if scrollToStart {
+            // The canvas is flipped, so y = 0 is the top; the centering clip view re-centres whatever already fits.
+            sv.contentView.scroll(to: sv.contentView.constrainBoundsRect(NSRect(origin: .zero, size: sv.contentView.bounds.size)).origin)
+            sv.reflectScrolledClipView(sv.contentView)
+        }
         fitMode = true
         update()
     }
@@ -362,7 +368,7 @@ struct CanvasScrollView: NSViewRepresentable {
         @MainActor func observe(_ sv: NSScrollView, zoom: ZoomController) {
             sv.postsFrameChangedNotifications = true
             tokens.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: sv, queue: .main) { _ in
-                Task { @MainActor in if zoom.fitMode { zoom.fit() } }
+                Task { @MainActor in if zoom.fitMode { zoom.fit(scrollToStart: false) } }
             })
             tokens.append(NotificationCenter.default.addObserver(forName: NSScrollView.didEndLiveMagnifyNotification, object: sv, queue: .main) { _ in
                 Task { @MainActor in zoom.fitMode = false; zoom.update() }

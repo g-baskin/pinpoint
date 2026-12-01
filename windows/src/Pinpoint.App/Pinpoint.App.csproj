@@ -33,4 +33,7 @@
     <Resource Include="Assets/Pinpoint.ico" />
     <ProjectReference Include="../Pinpoint.Core/Pinpoint.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pinpoint.App.Tests" />
+  </ItemGroup>
 </Project>

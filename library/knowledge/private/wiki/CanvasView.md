@@ -94,7 +94,7 @@ struct CanvasScrollView: NSViewRepresentable {
 
 ## Windows
 
-`CanvasView` (WPF `FrameworkElement`) and `CanvasHost` (the zooming `ScrollViewer`) in `windows/src/Pinpoint.App/CanvasView.cs:13-381`.
+`CanvasView` (WPF `FrameworkElement`) and `CanvasHost` (the zooming `ScrollViewer`) in `windows/src/Pinpoint.App/CanvasView.cs:13-383`.
 
 ## Related
 

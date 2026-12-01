@@ -70,7 +70,7 @@ internal static class WhisperModel
 ## Called by
 
 - [[RecordingHandoffBuilder]] (Windows) calls `EnsureAsync(null, userAsked: false)` after reading speech audio: `Installed` transcribes, `Failed` adds the "model couldn't be downloaded" note and `Declined` the declined note. Before loading the model it calls `VerifyOnce` and fails the transcript when the file doesn't match its checksum, then loads `ModelPath` (`windows/src/Pinpoint.App/RecordingHandoffBuilder.cs:57-68`, `:96-97`).
-- [[SettingsView]] (Windows, `SettingsWindow`) rebuilds its transcript row on `Changed`, shows the state from `IsDownloading`, `IsInstalled` and `Info.SizeLabel`, and offers Remove model (which also sets the decline) or Download model (`EnsureAsync(this, userAsked: true)`, disabled while downloading) (`windows/src/Pinpoint.App/SettingsWindow.cs:44-49`, `:318-345`).
+- [[SettingsView]] (Windows, `SettingsWindow`) rebuilds its transcript row on `Changed`, shows the state from `IsDownloading`, `IsInstalled` and `Info.SizeLabel`, and offers Remove model (which also sets the decline) or Download model (`EnsureAsync(this, userAsked: true)`, disabled while downloading) (`windows/src/Pinpoint.App/SettingsWindow.cs:45-50`, `:319-346`).
 
 ## Related
 

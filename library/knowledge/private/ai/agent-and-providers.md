@@ -203,4 +203,4 @@ What changes on Windows:
 | Settings | Provider, models, base URLs, `chatgptHostId` and the model cache live in `settings.json` through `KeyValueStore` |
 | Label sizes | The agent places labels with `TextMetrics.Current`, which the app sets to `WpfTextMeasurer` so sizes match what the editor draws (`windows/src/Pinpoint.App/Imaging.cs:94-106`) |
 
-`AppSettings.MakeClient(fast:)` keeps the macOS rule: with ChatGPT on Auto, background naming uses the fast model (`windows/src/Pinpoint.App/AppSettings.cs:96-105`).
+`AppSettings.MakeClient(fast:)` keeps the macOS rule: with ChatGPT on Auto, background naming uses the fast model (`windows/src/Pinpoint.App/AppSettings.cs:110-119`).

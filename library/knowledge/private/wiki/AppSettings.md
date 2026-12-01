@@ -108,10 +108,11 @@ Each `@Published` property saves itself to UserDefaults in `didSet` under a key 
 
 ## Windows
 
-`AppSettings` in `windows/src/Pinpoint.App/AppSettings.cs:9-118`. Preferences live in `settings.json` through [[KeyValueStore]] and keys in [[DpapiSecretStore]]. There is no dictation microphone setting; `DictationSource` is `auto` or `builtin` (`AppSettings.cs:60`).
+`AppSettings` in `windows/src/Pinpoint.App/AppSettings.cs:9-132`. Preferences live in `settings.json` through [[KeyValueStore]] and keys in [[DpapiSecretStore]]. There is no dictation microphone setting; `DictationSource` is `auto` or `builtin` (`AppSettings.cs:60`).
 
 - Capture and recording settings match macOS: `CaptureDelay` (key `captureDelay`, passed through `CaptureDelay.Normalized` on read and write), `ShowPointerInScreenshots` (off), `ShowPointerInRecordings` (on), `RecordSystemAudio` (on) and `RecordMicrophone` (on) (`AppSettings.cs:61-70`). The screenshot setting is named `showPointerInScreenshots` here, not `showPointerInCaptures`.
 - Windows only: `DeclinedTranscriptModel` remembers a "no" to downloading the transcript model, so [[WhisperModel]] doesn't ask after every recording (`AppSettings.cs:71-72`).
+- Windows only, for [[WindowsIntegration]] and [[UpdateCheck]]: `StartMenuShortcut` (key `startMenuShortcut`, on) and `CheckForUpdates` (key `checkForUpdates`, on) are preferences shown in the Settings window's Windows group. `LastUpdateCheck` (an ISO 8601 time) and `NotifiedUpdateVersion` (the version whose balloon was shown) are bookkeeping: they write straight to the store without raising `PropertyChanged`, so open windows don't rebuild when a check runs (`AppSettings.cs:76-88`). Starting at sign-in has no key: the Run registry value is the source of truth.
 - Users: [[RecordingController]] (pointer and audio options), [[AppController]] (tray Record Microphone and Capture Delay items), `ScreenCapture.Screenshot` (pointer), the Settings window's Capturing and Recording groups (see [[SettingsView]]) and [[WhisperModel]].
 
 ## Related

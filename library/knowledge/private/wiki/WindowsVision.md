@@ -59,7 +59,7 @@ internal sealed class WindowsVision : IVisionEngine
 
 ## Called by
 
-- [[AppController]] owns one instance and uses it for background OCR after each capture (`windows/src/Pinpoint.App/AppController.cs:20`, `:232`).
+- [[AppController]] owns one instance and uses it for background OCR after each capture (`windows/src/Pinpoint.App/AppController.cs:20`, `:253`).
 - [[EditorModel]] (Windows) for on-device analysis and auto-redact (`windows/src/Pinpoint.App/EditorModel.cs:407-414`).
 
 ## Related

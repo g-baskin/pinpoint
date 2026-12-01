@@ -7,6 +7,21 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ## [Unreleased]
 
+### Added
+
+- Windows: Pinpoint adds itself to the Start menu. Turn it off in Settings > Windows > Add Pinpoint to the Start menu.
+- Windows: Settings > Windows > Open Pinpoint when you sign in to Windows (off by default). The Start menu entry and the sign-in entry follow Pinpoint if you move its folder.
+- Windows: an update notice. Once a day Pinpoint asks GitHub for the latest version number and, if there's a newer one, shows a notice and an Update Available item in the taskbar-corner menu that open the download page. It never downloads or installs anything. Turn it off in Settings > Windows > Check for updates once a day, or check any time with Check for Updates… in the taskbar-corner menu.
+- Windows: automatic tests that open the editor, the capture picker, Settings and the main window now run on a real Windows machine for every change, so errors like the one fixed in 0.4.2 are caught before a release.
+
+### Fixed
+
+- Scrolling captures no longer open shrunk to a sliver. A long capture now opens at its full width (never above actual size) at the top of the page, and you scroll down through it, so the text stays readable. Ordinary screenshots still fit whole. Fit does the same.
+
+### Changed
+
+- Windows: clicking a notice opens what it's about. Update notices open the download page; capture notices still open the capture.
+
 ## [0.4.2] - 2026-12-01
 
 Two fixes. Copy Image now also copies the image's file, so pasting into a terminal or Finder works, and the recent captures strip says whether the copy worked. On Windows, the editor now opens after a capture instead of failing with "Specified index is already in use". Download `Pinpoint-0.4.2.zip` and install it over 0.4.1; your permission, settings, keys and captures carry over. The Windows preview is `Pinpoint-Windows-0.4.2-x64.zip` or `-arm64.zip`. It isn't code-signed yet, so the first launch shows "Windows protected your PC": click **More info**, then **Run anyway**.

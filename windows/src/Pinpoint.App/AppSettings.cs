@@ -73,6 +73,20 @@ internal sealed class AppSettings : INotifyPropertyChanged
     /// <summary>Comma- or line-separated words that auto-redact always covers.</summary>
     public string CustomRedactTerms { get => _d.GetString("customRedactTerms") ?? ""; set => Set("customRedactTerms", value); }
 
+    /// <summary>Keep a Pinpoint entry in the Start menu (follows the folder if it moves).</summary>
+    public bool StartMenuShortcut { get => Bool("startMenuShortcut", true); set => Set("startMenuShortcut", value); }
+    /// <summary>Ask GitHub once a day whether a newer release exists. Never downloads or installs it.</summary>
+    public bool CheckForUpdates { get => Bool("checkForUpdates", true); set => Set("checkForUpdates", value); }
+    public DateTimeOffset? LastUpdateCheck
+    {
+        get => DateTimeOffset.TryParse(_d.GetString("lastUpdateCheck"), System.Globalization.CultureInfo.InvariantCulture,
+                                       System.Globalization.DateTimeStyles.RoundtripKind, out var t) ? t : null;
+        // Bookkeeping, not a preference: saved without PropertyChanged so open windows don't rebuild.
+        set => _d.Set("lastUpdateCheck", value is { } t ? JsonValue.Of(t.ToString("O", System.Globalization.CultureInfo.InvariantCulture)) : null);
+    }
+    /// <summary>The version the balloon already announced, so each release pops up once.</summary>
+    public string NotifiedUpdateVersion { get => _d.GetString("notifiedUpdateVersion") ?? ""; set => _d.Set("notifiedUpdateVersion", value); }
+
     public List<string> RedactTerms =>
         CustomRedactTerms.Split([',', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Where(t => t.Length >= 2).ToList();
 

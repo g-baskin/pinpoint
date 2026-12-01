@@ -7,7 +7,7 @@ using Pinpoint.Core;
 
 namespace Pinpoint.App;
 
-/// <summary>AI provider and sign-in, capturing and recording, what happens after each capture, notes, displays and shortcuts.</summary>
+/// <summary>AI provider and sign-in, capturing and recording, what happens after each capture, notes, displays, shortcuts and Windows integration.</summary>
 internal sealed class SettingsWindow : Window
 {
     private readonly AppSettings _s = AppSettings.Shared;
@@ -33,6 +33,7 @@ internal sealed class SettingsWindow : Window
         p.Children.Add(Group("Displays", Displays()));
         p.Children.Add(Group("Shortcuts", Shortcuts()));
         p.Children.Add(Group("Library", LibrarySection()));
+        p.Children.Add(Group("Windows", WindowsSection()));
         Content = new ScrollViewer { Content = p, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         BuildProvider();
         // The taskbar-corner menu can change the microphone setting while this window is open.
@@ -415,6 +416,25 @@ internal sealed class SettingsWindow : Window
             g.Children.Add(a); g.Children.Add(b);
         }
         return g;
+    }
+
+    private UIElement WindowsSection()
+    {
+        var p = new StackPanel();
+        bool installed = WindowsIntegration.ExePath is not null;
+        var startup = Check("Open Pinpoint when you sign in to Windows", WindowsIntegration.StartWithWindows, _ => { });
+        startup.IsEnabled = installed;
+        startup.Click += (_, _) =>
+        {
+            if (!WindowsIntegration.SetStartWithWindows(startup.IsChecked == true))
+                startup.IsChecked = WindowsIntegration.StartWithWindows;
+        };
+        p.Children.Add(startup);
+        p.Children.Add(Check("Add Pinpoint to the Start menu", _s.StartMenuShortcut, v => _s.StartMenuShortcut = v));
+        p.Children.Add(Check("Check for updates once a day", _s.CheckForUpdates, v => _s.CheckForUpdates = v));
+        p.Children.Add(Hint("The update check only asks GitHub for the latest version number. Pinpoint never downloads or installs anything; it shows a notice with a link to the download page."));
+        if (!installed) p.Children.Add(Hint("Startup and Start menu options work when Pinpoint runs from Pinpoint.exe."));
+        return p;
     }
 
     private static UIElement LibrarySection()

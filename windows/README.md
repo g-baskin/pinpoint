@@ -8,7 +8,8 @@ It isn't code-signed yet, so on first launch Windows warns that it's from an unk
 
 - `src/Pinpoint.Core`: app logic with no Windows-only dependencies, so it builds and is tested on any OS. It covers markup, the capture library, sensitive-data detection, AI providers and the editing agent, guides, handoff text, scroll stitching and UI region detection. For recordings it also has the geometry, area adjusting, audio mixing, key-frame picking, handoff markdown and the verified model download.
 - `tests/Pinpoint.Core.Tests`: xUnit tests for the core.
-- `src/Pinpoint.App`: the WPF app, at feature parity with the macOS app. It captures an area, a window or panel, a full screen, all screens, or a scrolling area (Ctrl+Shift+1 to 5, or the taskbar-corner icon). Captures open in the editor: every markup tool, quick styles, notes (typed or spoken), crop, undo, copy, export, handoff and the AI assistant. The library has search, auto-naming and guides. Settings covers every AI provider (including Sign in with ChatGPT), capture options, recording options, redact words and dictation.
+- `tests/Pinpoint.App.Tests`: UI smoke tests that build, lay out and render the editor canvas, the capture picker, Settings and the main window, plus the Start menu and startup helpers. They need Windows to run.
+- `src/Pinpoint.App`: the WPF app, at feature parity with the macOS app. It captures an area, a window or panel, a full screen, all screens, or a scrolling area (Ctrl+Shift+1 to 5, or the taskbar-corner icon). Captures open in the editor: every markup tool, quick styles, notes (typed or spoken), crop, undo, copy, export, handoff and the AI assistant. The library has search, auto-naming and guides. Settings covers every AI provider (including Sign in with ChatGPT), capture options, recording options, redact words, dictation, and the Start menu, sign-in and update-check options.
 
 ## Screen recording
 
@@ -54,6 +55,13 @@ Windows-specific pieces plug in through small interfaces: `IVisionEngine` (Windo
 - Settings: `%LOCALAPPDATA%\Pinpoint\settings.json`.
 - API keys and sign-in tokens: `%LOCALAPPDATA%\Pinpoint\Secrets\`, each file encrypted with Windows DPAPI for your Windows account.
 - Log: `%LOCALAPPDATA%\Pinpoint\Logs\pinpoint.log`.
+- Start menu shortcut: `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Pinpoint.lnk` (Settings > Windows > Add Pinpoint to the Start menu, on by default). Turning it off removes it only if it points to this copy of Pinpoint.
+- Open at sign-in: a `Pinpoint` value under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` (off by default). Task Manager's Startup apps page can turn it off too, and Settings shows that.
+- Both follow `Pinpoint.exe` if you move its folder: the next launch points them at the new place.
+
+## Network
+
+Besides the AI provider you set up and the optional transcript model download, Pinpoint makes one request of its own: at most once a day (first about 30 seconds after launch) it fetches `https://api.github.com/repos/g-baskin/pinpoint/releases/latest` to read the latest version number. It sends no account, key or capture data, only a `Pinpoint/<version> (Windows)` user agent. A newer version shows one notice per version and an **Update Available** item in the taskbar-corner menu, linking to the release page; nothing is downloaded or installed. Turn it off with Settings > Windows > Check for updates once a day. **Check for Updates…** in the taskbar-corner menu checks on demand.
 
 Changing these paths orphans users' data, so a change needs a migration.
 
@@ -68,7 +76,9 @@ Changing these paths orphans users' data, so a change needs a migration.
 
 ## Checks
 
-Install the .NET 8 SDK, then run `windows/scripts/check.sh`, or `dotnet test windows/Pinpoint.Windows.sln`. The repository's `scripts/check.sh` runs it too when .NET is installed.
+Install the .NET 8 SDK, then run `windows/scripts/check.sh`. On Windows it runs every test, including the UI smoke tests (`dotnet test windows/Pinpoint.Windows.sln`). On macOS and Linux it builds everything, so warnings in the UI tests still fail it, and runs only the Core tests, because WPF can't run there. The repository's `scripts/check.sh` runs it too when .NET is installed.
+
+GitHub Actions (`.github/workflows/windows.yml`) runs `windows/scripts/check.sh` on a Windows machine for every push to `dev` or `main` and every pull request, with a read-only token and no secrets.
 
 ## Release build
 

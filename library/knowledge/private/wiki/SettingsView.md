@@ -78,12 +78,13 @@ Private: `chatGPTModelRow`, `chatGPTRow`, `func loadAutoPicks(refresh: Bool) asy
 
 ## Windows
 
-`SettingsWindow` in `windows/src/Pinpoint.App/SettingsWindow.cs:11-430`.
+`SettingsWindow` in `windows/src/Pinpoint.App/SettingsWindow.cs:11-450`.
 
-- Capturing group: "Delay before capture" (the `CaptureDelay` options) with a hint that recordings count down after the area is picked, and "Show the pointer in screenshots" (`SettingsWindow.cs:293-303`).
-- Recording group: "Show the pointer in recordings", "Record system audio" and "Record the microphone", which follows changes made from the tray menu while the window is open (`SettingsWindow.cs:38-50`, `:305-316`).
-- Below them, "Transcripts for recording handoffs" shows whether the speech model is on this PC, with Download model ([[WhisperModel]] `EnsureAsync(this, userAsked: true)`) or Remove model, which also sets `DeclinedTranscriptModel` so Pinpoint doesn't ask again after the next recording. It rebuilds on `WhisperModel.Changed` (`SettingsWindow.cs:318-345`).
+- Capturing group: "Delay before capture" (the `CaptureDelay` options) with a hint that recordings count down after the area is picked, and "Show the pointer in screenshots" (`SettingsWindow.cs:294-304`).
+- Recording group: "Show the pointer in recordings", "Record system audio" and "Record the microphone", which follows changes made from the tray menu while the window is open (`SettingsWindow.cs:39-51`, `:306-317`).
+- Below them, "Transcripts for recording handoffs" shows whether the speech model is on this PC, with Download model ([[WhisperModel]] `EnsureAsync(this, userAsked: true)`) or Remove model, which also sets `DeclinedTranscriptModel` so Pinpoint doesn't ask again after the next recording. It rebuilds on `WhisperModel.Changed` (`SettingsWindow.cs:319-346`).
 - The shortcuts list adds Ctrl+Shift+6 and Ctrl+Shift+7, each "press again to stop".
+- Windows group, last: "Open Pinpoint when you sign in to Windows" reads and writes the Run registry value through [[WindowsIntegration]] (and snaps back if Windows refuses); "Add Pinpoint to the Start menu" (`StartMenuShortcut`) and "Check for updates once a day" (`CheckForUpdates`), with a hint that the check only asks GitHub for the latest version number and never installs anything. When Pinpoint isn't running as `Pinpoint.exe` the startup box is disabled with a hint (`SettingsWindow.cs:421-439`).
 
 ## Related
 

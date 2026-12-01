@@ -338,7 +338,7 @@ internal sealed class CanvasHost : ScrollViewer
         canvas.HorizontalAlignment = HorizontalAlignment.Center;
         canvas.VerticalAlignment = VerticalAlignment.Center;
         Content = canvas;
-        SizeChanged += (_, _) => { if (_fitMode) Fit(); };
+        SizeChanged += (_, _) => { if (_fitMode) Fit(scrollToStart: false); };
         Loaded += (_, _) => { Fit(); canvas.Focus(); };
     }
 
@@ -355,11 +355,13 @@ internal sealed class CanvasHost : ScrollViewer
         ZoomChanged?.Invoke(Percent);
     }
 
-    public void Fit()
+    /// <summary>Fits the image; a long scrolling capture fits its width (or height) at no more than 100% and scrolls.</summary>
+    public void Fit(bool scrollToStart = true)
     {
         double w = _canvas.Width, h = _canvas.Height, aw = ActualWidth - 40, ah = ActualHeight - 40;
         if (w <= 0 || h <= 0 || aw <= 0 || ah <= 0) return;
-        SetScale(Math.Min(Math.Min(aw / w, ah / h), 1 / DpiScale));
+        SetScale(ZoomFit.Scale(new SizeD(w, h), new SizeD(aw, ah), 1 / DpiScale));
+        if (scrollToStart) ScrollToHome();
         _fitMode = true;
     }
 

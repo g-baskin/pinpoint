@@ -89,7 +89,7 @@ public struct CaptureMeta: Codable, Identifiable, Equatable, Sendable {
 `CaptureMeta` record in `windows/src/Pinpoint.Core/Library.cs:7-39`. It writes the same `meta.json` format as the macOS app (`windows/README.md`).
 
 - `Video` (`string?`) holds the recording's file name, null for screenshots and older `meta.json` files; `IsRecording` is `Video is not null` and is marked `[JsonIgnore]`, so it isn't written (`Library.cs:22-26`).
-- [[LibraryStore]] `CreateRecording` sets `Video`; [[AppController]] `PostProcess` prefixes OCR-based names of recordings with "Recording: " and keeps the given name when OCR finds nothing better (`windows/src/Pinpoint.App/AppController.cs:423-427`); the library grid, tray strip and context menu read `IsRecording` (`windows/src/Pinpoint.App/MainWindow.cs:485-486`, `:502`, `:593`).
+- [[LibraryStore]] `CreateRecording` sets `Video`; [[AppController]] `PostProcess` prefixes OCR-based names of recordings with "Recording: " and keeps the given name when OCR finds nothing better (`windows/src/Pinpoint.App/AppController.cs:444-448`); the library grid, tray strip and context menu read `IsRecording` (`windows/src/Pinpoint.App/MainWindow.cs:485-486`, `:502`, `:593`).
 - Tested by `RecordingLibraryTests.ReadsRecordingMetaWrittenByTheMacApp` and `OldMetaWithoutVideoStillDecodes` (`windows/tests/Pinpoint.Core.Tests/RecordingTests.cs:225`, `:237`).
 
 ## Related

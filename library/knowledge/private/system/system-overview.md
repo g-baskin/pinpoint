@@ -194,11 +194,11 @@ The main differences from the macOS layout:
 
 `Program.Main` checks the single-instance mutex, turns on file logging, plugs the Windows pieces into the core (`ImageFiles.Codec = new WicCodec()`, `TextMetrics.Current = new WpfTextMeasurer()`), routes unhandled exceptions to the log and an error box, and runs a WPF `Application` with `ShutdownMode.OnExplicitShutdown`, so closing the window does not quit. `AppController.Start` then shows the tray icon (double-click opens Pinpoint), registers the shortcuts and opens the main window. Disposing the controller at exit saves the open capture (`Workspace.SaveCurrent`), unregisters the hotkeys and removes the tray icon.
 
-The tray menu lists the five capture modes, Open Pinpoint, Open Image, Library, Settings, Open Log Folder and Quit. When a capture does not open the editor, or some shortcuts could not be registered, the tray shows a balloon notification instead of an alert; clicking the "Captured" balloon opens that capture.
+The tray menu lists the five capture modes, Open Pinpoint, Open Image, Library, Settings, Open Log Folder, Check for Updates and Quit, plus an Update Available item once a newer release is known. When a capture does not open the editor, or some shortcuts could not be registered, the tray shows a balloon notification instead of an alert; clicking the "Captured" balloon opens that capture, and clicking the update balloon opens the release page.
 
 ### Shortcuts
 
-Windows uses Ctrl where macOS uses Control: Ctrl+Shift+1 to 5 for the capture modes and Ctrl+Shift+L for the library (`AppController.cs:47-55`). If another app already owns one, `HotKeyCenter.Register` logs it and returns false, and the user is told to use the tray icon instead.
+Windows uses Ctrl where macOS uses Control: Ctrl+Shift+1 to 5 for the capture modes and Ctrl+Shift+L for the library (`AppController.cs:54-62`). If another app already owns one, `HotKeyCenter.Register` logs it and returns false, and the user is told to use the tray icon instead.
 
 ### Main window
 
@@ -207,3 +207,13 @@ Windows uses Ctrl where macOS uses Control: Ctrl+Shift+1 to 5 for the capture mo
 ### Stored locations
 
 The library root (`%USERPROFILE%\Pictures\Pinpoint`), `%LOCALAPPDATA%\Pinpoint\settings.json`, the `Secrets` folder and the single-instance name are the Windows counterparts of the identifiers in ADR-2. Changing them orphans users' data, so a change needs a migration (`windows/README.md`, `AppPaths` in `Storage.cs`).
+
+### Start menu, sign-in and update notice
+
+There is no installer, so the app looks after its own place in Windows. At launch and when the setting changes, [[WindowsIntegration]] keeps `Pinpoint.lnk` in the user's Start menu Programs folder (on by default) and, if the user turned on "Open Pinpoint when you sign in", a `Pinpoint` value in the per-user Run key. Both are pointed at the running `Pinpoint.exe` again if its folder moved, and turning the shortcut off removes it only when it points at this copy. Nothing needs admin rights.
+
+[[UpdateCheck]] in the core is Pinpoint's only network call of its own: at most once a day it reads the latest release's version number from the GitHub API, with no credentials, and the app shows one balloon per newer version and a tray item linking to the release page. It never downloads or installs anything, and Settings > Windows turns it off (`windows/src/Pinpoint.Core/UpdateCheck.cs`, `AppController.cs:550-617`).
+
+### Tests on Windows
+
+`windows/tests/Pinpoint.App.Tests` builds, lays out and renders the editor canvas, the capture picker, Settings and the main window on an STA thread, and exercises the shortcut and Run-key helpers against temp files and a temp registry key. It needs Windows, so `windows/scripts/check.sh` only builds it on macOS and Linux, and the `windows` GitHub Actions workflow (`.github/workflows/windows.yml`) runs every test on `windows-latest` for each push to `dev` or `main` and each pull request.

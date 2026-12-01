@@ -32,6 +32,13 @@ internal sealed class AppController : IDisposable
     private readonly List<(int Seconds, Forms.ToolStripMenuItem Item)> _delayItems = [];
     private System.Windows.Threading.DispatcherTimer? _recordingTimer;
     private System.Drawing.Icon? _appIcon, _recordingIcon;
+    private Action? _balloonAction;
+    private Forms.ToolStripMenuItem? _updateItem;
+    private System.Windows.Threading.DispatcherTimer? _updateTimer;
+    private ReleaseInfo? _availableUpdate;
+    private bool _checkingUpdates;
+    // The component form also resolves when another assembly (the UI tests) is the entry point.
+    public const string IconUri = "pack://application:,,,/Pinpoint;component/Assets/Pinpoint.ico";
     public Workspace Workspace { get; }
 
     public AppController()
@@ -42,7 +49,7 @@ internal sealed class AppController : IDisposable
 
     public void Start()
     {
-        using (var s = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/Pinpoint.ico"))?.Stream)
+        using (var s = Application.GetResourceStream(new Uri(IconUri))?.Stream)
             _appIcon = s is null ? System.Drawing.SystemIcons.Application : new System.Drawing.Icon(s);
         _tray.Icon = _appIcon;
         _recorder = new RecordingController(Library, Application.Current.Dispatcher)
@@ -56,11 +63,14 @@ internal sealed class AppController : IDisposable
         AppSettings.Shared.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(AppSettings.RecordMicrophone) or nameof(AppSettings.CaptureDelay) or null) UpdateMenuChecks();
+            if (e.PropertyName is nameof(AppSettings.StartMenuShortcut)) SyncWindowsIntegration();
+            if (e.PropertyName is nameof(AppSettings.CheckForUpdates) && AppSettings.Shared.CheckForUpdates) _ = CheckForUpdates(userAsked: false);
         };
+        SyncWindowsIntegration();
         _tray.Text = "Pinpoint";
         _tray.ContextMenuStrip = BuildMenu();
         _tray.DoubleClick += (_, _) => ShowMain();
-        _tray.BalloonTipClicked += (_, _) => { if (_lastCapture is { } id) { Workspace.Open(id); ShowMain(); } };
+        _tray.BalloonTipClicked += (_, _) => _balloonAction?.Invoke();
         _tray.Visible = true;
 
         const ModifierKeys mods = ModifierKeys.Control | ModifierKeys.Shift;
@@ -77,8 +87,15 @@ internal sealed class AppController : IDisposable
         PinpointLog.App.Info($"launched; {Screens()} display(s); OCR available = {Vision.OcrAvailable}");
         if (failed.Count > 0)
             Notify("Some shortcuts are taken", $"Another app already uses {string.Join(", ", failed)}. Use the Pinpoint icon in the taskbar corner instead.");
+        StartUpdateChecks();
         // Opening Pinpoint shows its window, like any normal app; it keeps running in the taskbar corner after you close it.
         ShowMain();
+    }
+
+    private static void SyncWindowsIntegration()
+    {
+        bool shortcut = AppSettings.Shared.StartMenuShortcut;
+        _ = Task.Run(() => WindowsIntegration.Sync(shortcut));
     }
 
     private static int Screens() => ScreenCapture.Monitors().Count;
@@ -121,6 +138,10 @@ internal sealed class AppController : IDisposable
         Item("Library", "Ctrl+Shift+L", ShowLibrary);
         Item("Settings…", "", ShowSettings);
         Item("Open Log Folder", "", () => OpenFolder(AppPaths.LogsDir));
+        _updateItem = Item("Update Available", "", () => { if (_availableUpdate is { } u) OpenReleasePage(u.Page); });
+        _updateItem.Font = new System.Drawing.Font(_updateItem.Font, System.Drawing.FontStyle.Bold);
+        _updateItem.Visible = false;
+        Item("Check for Updates…", "", () => _ = CheckForUpdates(userAsked: true));
         menu.Items.Add(new Forms.ToolStripSeparator());
         Item("Quit Pinpoint", "", Quit);
         UpdateMenuChecks();
@@ -523,6 +544,77 @@ internal sealed class AppController : IDisposable
         if (failed.Count > 0) ShowError($"Couldn't open {(failed.Count == 1 ? "1 file" : $"{failed.Count} files")}", string.Join("\n", failed));
     }
 
+    // MARK: Updates
+
+    /// <summary>First check shortly after launch, then every 6 hours; each one only asks GitHub if a day has passed.</summary>
+    private void StartUpdateChecks()
+    {
+        _updateTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        _updateTimer.Tick += (_, _) =>
+        {
+            _updateTimer.Interval = TimeSpan.FromHours(6);
+            _ = CheckForUpdates(userAsked: false);
+        };
+        _updateTimer.Start();
+    }
+
+    private async Task CheckForUpdates(bool userAsked)
+    {
+        var s = AppSettings.Shared;
+        if (_checkingUpdates) return;
+        if (!userAsked && (!s.CheckForUpdates || !UpdateCheck.IsDue(s.LastUpdateCheck, DateTimeOffset.UtcNow))) return;
+        _checkingUpdates = true;
+        try
+        {
+            var latest = await UpdateCheck.FetchLatestAsync();
+            s.LastUpdateCheck = DateTimeOffset.UtcNow;
+            var current = UpdateCheck.CurrentVersion;
+            bool newer = latest is not null && UpdateCheck.IsNewer(latest.Version, current);
+            _availableUpdate = newer ? latest : null;
+            if (_updateItem is not null)
+            {
+                _updateItem.Visible = newer;
+                if (newer) _updateItem.Text = $"Update Available: {latest!.Version}…";
+            }
+            PinpointLog.App.Info($"update check: latest {latest?.Version ?? "unknown"}, running {current}");
+            if (newer && userAsked)
+            {
+                var answer = MessageBox.Show($"Pinpoint {latest!.Version} is available (you have {current}). Open the download page?",
+                                             "Update available", MessageBoxButton.YesNo, MessageBoxImage.Information);
+                if (answer == MessageBoxResult.Yes) OpenReleasePage(latest.Page);
+            }
+            else if (newer && s.NotifiedUpdateVersion != latest!.Version)
+            {
+                s.NotifiedUpdateVersion = latest.Version;
+                var page = latest.Page;
+                Notify("Update available", $"Pinpoint {latest.Version} is available. Click to open the download page.", () => OpenReleasePage(page));
+            }
+            else if (userAsked)
+            {
+                string message = latest is null ? "Couldn't read the latest release from GitHub. Try again later."
+                    : UpdateCheck.ParseVersion(current) == (0, 0, 0) ? $"This is a development build. The latest release is {latest.Version}."
+                    : $"You're up to date. Pinpoint {current} is the latest version.";
+                MessageBox.Show(message, "Check for Updates", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+        catch (LLMException e)
+        {
+            PinpointLog.App.Error($"update check failed: {e.Message}");
+            if (userAsked) ShowError("Couldn't check for updates", e.Message);
+        }
+        finally { _checkingUpdates = false; }
+    }
+
+    private static void OpenReleasePage(Uri page)
+    {
+        var url = UpdateCheck.IsAllowedPage(page) ? page : UpdateCheck.ReleasesPage;
+        try { Process.Start(new ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true }); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            ShowError("Couldn't open the download page", e.Message);
+        }
+    }
+
     // MARK: Helpers
 
     public void OpenLibraryFolder() => OpenFolder(Library.Root);
@@ -536,7 +628,19 @@ internal sealed class AppController : IDisposable
     public static void RevealInExplorer(string file) =>
         Process.Start(new ProcessStartInfo("explorer.exe") { Arguments = $"/select,\"{file}\"", UseShellExecute = false });
 
-    public void Notify(string title, string text) => _tray.ShowBalloonTip(4000, title, text, Forms.ToolTipIcon.None);
+    /// <summary>A tray balloon; clicking it runs <paramref name="onClick"/>, or by default opens the latest capture.</summary>
+    public void Notify(string title, string text, Action? onClick = null)
+    {
+        _balloonAction = onClick ?? OpenLastCapture;
+        _tray.ShowBalloonTip(4000, title, text, Forms.ToolTipIcon.None);
+    }
+
+    private void OpenLastCapture()
+    {
+        if (_lastCapture is not { } id) return;
+        Workspace.Open(id);
+        ShowMain();
+    }
 
     public static void ShowError(string title, string message) =>
         MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -550,6 +654,7 @@ internal sealed class AppController : IDisposable
         Workspace.SaveCurrent();
         _hotKeys.Dispose();
         _recordingTimer?.Stop();
+        _updateTimer?.Stop();
         _tray.Visible = false;
         _tray.Dispose();
         _recordingIcon?.Dispose();

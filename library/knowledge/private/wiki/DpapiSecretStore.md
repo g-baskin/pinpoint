@@ -65,7 +65,7 @@ public sealed class DpapiSecretStore(string dir) : ISecretStore { }
 
 ## Called by
 
-- [[AppSettings]] (Windows) `ApiKey` and `SetApiKey`, keyed by the provider's raw name (`windows/src/Pinpoint.App/AppSettings.cs:78-85`).
+- [[AppSettings]] (Windows) `ApiKey` and `SetApiKey`, keyed by the provider's raw name (`windows/src/Pinpoint.App/AppSettings.cs:92-99`).
 - [[ChatGPTAccount]] (Windows) for `chatgpt.credentials` and `chatgpt.registration` (`windows/src/Pinpoint.Core/ChatGPTPlan.cs:113-119`).
 
 ## Related

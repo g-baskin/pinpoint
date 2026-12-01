@@ -37,6 +37,10 @@ Requires Windows 10 or 11.
 2. Open `Pinpoint.exe`. Nothing else needs installing.
 3. Pinpoint isn't code-signed yet, so the first time you open it Windows warns that it's from an unknown publisher ("Windows protected your PC"). Click **More info**, then **Run anyway**. If a box says the publisher couldn't be verified, click **Run**. You only need to do this once per version.
 
+Pinpoint adds itself to the Start menu. In Settings > Windows you can also have it open when you sign in. Once a day it asks GitHub whether a newer version exists and, if so, shows a notice with a link to the download page; it never downloads or installs anything. Untick **Check for updates once a day** to turn that off, or use **Check for Updates…** in the taskbar-corner menu any time.
+
+To update, quit Pinpoint and replace the folder. To uninstall, untick **Open Pinpoint when you sign in** and **Add Pinpoint to the Start menu** in Settings, quit, then delete the folder (or just delete the folder and the Start menu entry).
+
 To check your download, run `Get-FileHash Pinpoint-Windows-<version>-x64.zip` in PowerShell and compare it with the `.sha256` file. See [`windows/README.md`](windows/README.md) for how the Windows app differs and how to build it.
 
 ### Build from source
@@ -105,7 +109,7 @@ Pinpoint doesn't send crash reports or usage data anywhere, so please tell us wh
 
 Contributions are welcome. Work happens on the `dev` branch, so open pull requests against `dev`.
 
-- Run every check with `scripts/check.sh`, or just the tests with `swift test`. `scripts/check.sh` needs [ShellCheck](https://www.shellcheck.net/) (`brew install shellcheck`). It also runs the Windows checks when the .NET 8 SDK is installed, and skips them otherwise. `scripts/release.sh` builds the universal download zip into `dist/`. App logic lives in `Sources/PinpointCore` (unit-tested), and the AppKit/SwiftUI app in `Sources/Pinpoint`.
+- Run every check with `scripts/check.sh`, or just the tests with `swift test`. `scripts/check.sh` needs [ShellCheck](https://www.shellcheck.net/) (`brew install shellcheck`). It also runs the Windows checks when the .NET 8 SDK is installed, and skips them otherwise; on macOS that builds the Windows UI tests without running them. Every push to `dev` or `main` and every pull request runs the full Windows checks, UI tests included, on a Windows machine in GitHub Actions (`.github/workflows/windows.yml`). `scripts/release.sh` builds the universal download zip into `dist/`. App logic lives in `Sources/PinpointCore` (unit-tested), and the AppKit/SwiftUI app in `Sources/Pinpoint`.
 - Project docs live in [`library/`](library/): the [glossary](library/knowledge/private/glossary/glossary.md), [decision records](library/knowledge/private/architecture/) and in-depth guides.
 - **Adding an agent tool:** add a `ToolSpec` to `AgentToolbox.tools`, handle it in `execute`, and add a test in `Tests/PinpointCoreTests`.
 - **Adding a markup kind:** add a case to `AnnotationKind`, draw it in `Renderer.draw`, and add a `Tool` case in `EditorModel.swift`.

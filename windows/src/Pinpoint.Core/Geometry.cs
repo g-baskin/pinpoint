@@ -152,3 +152,23 @@ internal static class JsonPairs
         writer.WriteEndArray();
     }
 }
+
+/// <summary>
+/// The editor's "Fit" zoom. Long captures (scrolling ones) fit their short side and scroll along the long one,
+/// instead of shrinking until the text can't be read.
+/// </summary>
+public static class ZoomFit
+{
+    /// <summary><paramref name="available"/> is the viewport in the units the scale applies to; Fit never goes above <paramref name="maxScale"/>.</summary>
+    public static double Scale(SizeD image, SizeD available, double maxScale)
+    {
+        if (image.Width <= 0 || image.Height <= 0 || available.Width <= 0 || available.Height <= 0) return maxScale;
+        double byWidth = Math.Min(available.Width / image.Width, maxScale);
+        double byHeight = Math.Min(available.Height / image.Height, maxScale);
+        double whole = Math.Min(byWidth, byHeight);
+        // Showing the whole image would make it less than half as big as fitting its short side: scroll instead.
+        if (whole < byWidth / 2) return byWidth;
+        if (whole < byHeight / 2) return byHeight;
+        return whole;
+    }
+}

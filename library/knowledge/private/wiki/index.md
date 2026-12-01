@@ -92,6 +92,8 @@ One page per code entity, grouped by Swift target. Pages for ported types have a
 ## Windows only (Pinpoint.Core and Pinpoint.App)
 
 - [[AppController]]: tray app coordinator: taskbar-corner icon, shortcuts, the capture flow and background naming (and `CaptureMode`, `Program`).
+- [[UpdateCheck]]: reads the latest GitHub release's version number at most once a day and decides whether it's newer; never downloads (and `ReleaseInfo`).
+- [[WindowsIntegration]]: the Start menu shortcut and the start-at-sign-in Run value, both following a moved folder.
 - [[AudioMixer]]: mixes system audio and the microphone onto one 48 kHz stereo timeline for a screen recording (and `LinearResampler`, `AudioMath`).
 - [[DpapiSecretStore]]: stores API keys and ChatGPT credentials as DPAPI-encrypted files (and `ISecretStore`, `MemorySecretStore`).
 - [[KeyValueStore]]: persisted settings in `settings.json` (and `AppPaths`).

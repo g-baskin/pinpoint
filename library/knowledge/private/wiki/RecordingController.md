@@ -111,7 +111,7 @@ Private: `Reason { User, Quit, Failed }`, the `_finishing` task, `TakeQuit`, `En
 
 ## Called by
 
-- [[AppController]] creates it in `Start` with the library and UI dispatcher, wires `Imported`, `Notice` and `Error`, follows `Changed` for the tray icon and Stop item, and runs `CleanUpOldTempFolders` on a background thread at launch (`windows/src/Pinpoint.App/AppController.cs:48-55`). `StartRecording` calls `Record` with `AppSettings.CaptureDelay` (`:324-327`); the record shortcuts and the Stop Recording item call `Stop` (`:96`, `:160-164`); `Quit` calls `StopForQuit` (`:141-151`); `SaveRecordingForSessionEnd` calls `SaveForSessionEnd` (`:137-138`).
+- [[AppController]] creates it in `Start` with the library and UI dispatcher, wires `Imported`, `Notice` and `Error`, follows `Changed` for the tray icon and Stop item, and runs `CleanUpOldTempFolders` on a background thread at launch (`windows/src/Pinpoint.App/AppController.cs:55-62`). `StartRecording` calls `Record` with `AppSettings.CaptureDelay` (`:345-348`); the record shortcuts and the Stop Recording item call `Stop` (`:113`, `:181-185`); `Quit` calls `StopForQuit` (`:162-172`); `SaveRecordingForSessionEnd` calls `SaveForSessionEnd` (`:158-159`).
 - `Program` handles the WPF `SessionEnding` event by saving the open capture and then calling `AppController.SaveRecordingForSessionEnd` (`windows/src/Pinpoint.App/Program.cs:41-45`).
 
 ## Related

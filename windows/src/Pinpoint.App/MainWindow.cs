@@ -32,7 +32,7 @@ internal sealed class MainWindow : Window
         Title = "Pinpoint";
         Width = 1280; Height = 820; MinWidth = 900; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        if (Application.GetResourceStream(new Uri("pack://application:,,,/Assets/Pinpoint.ico")) is { } icon)
+        if (Application.GetResourceStream(new Uri(AppController.IconUri)) is { } icon)
             Icon = System.Windows.Media.Imaging.BitmapFrame.Create(icon.Stream);
         var root = new DockPanel();
         var topBorder = new Border { Child = _top, BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(0, 0, 0, 1), Background = Brushes.WhiteSmoke };
