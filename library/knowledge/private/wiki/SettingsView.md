@@ -10,9 +10,9 @@ lines: "5-260"
 language: swift
 status: developing
 partial_scan: false
-last_commit_hash: "cfaed51"
+last_commit_hash: "faaf557"
 created: 2026-11-27
-updated: 2026-11-30
+updated: 2026-12-04
 depends_on:
   - "[[AppSettings]]"
   - "[[ProviderKind]]"
@@ -66,7 +66,7 @@ Private: `chatGPTModelRow`, `chatGPTRow`, `func loadAutoPicks(refresh: Bool) asy
 - `fetchModels()` calls `ProviderSettings.listModels(apiKey:)`; `test()` sends one short `ask` through `settings.makeClient()` (`SettingsView.swift:216-236`).
 - Capturing: a "Delay before capture" picker over `CaptureDelay.options` bound to `captureDelay`, a caption explaining that recordings count down after the area is picked and that Esc or a click cancels, and "Show the pointer in screenshots" (`SettingsView.swift:70-77`).
 - Recording: "Show the pointer in recordings", "Record system audio" and "Record the microphone" toggles, with a note that recordings are saved as MP4 files in the library and stop from the menu bar icon or the record shortcut, or that screen recording needs macOS 15 or later (`SettingsView.swift:78-83`, `:135-140`).
-- After each capture: copy to clipboard, open in editor, auto-redact, custom redact terms and AI name and tag toggles (`SettingsView.swift:84-93`).
+- After each capture: copy to clipboard, open in editor, "Redact sensitive info before automatic copy (on-device)", custom redact terms, and AI name and tag toggles. The hint warns that OCR can miss sensitive details even when it finds a match; review copied images before sharing. If copying is blocked, the original stays in the library and opens in the editor (`SettingsView.swift:84-93`).
 - Voice notes: ask for context, dictation source (`"auto"` or `"builtin"`), an indicator of a running [[ExternalDictation]] app, listen on prompt, and a built-in microphone picker from `AudioInputs.systemDefault()` and `AudioInputs.all()` (`SettingsView.swift:94-114`).
 - Shortcuts lists Control-Shift-1 to 5, "Record area or window (again to stop)" ⌃⇧6, "Record full screen (again to stop)" ⌃⇧7 and ⌃⇧L (`SettingsView.swift:116-125`).
 - Library section shows `LibraryStore.defaultRoot.path` (`SettingsView.swift:126-128`).
@@ -74,7 +74,7 @@ Private: `chatGPTModelRow`, `chatGPTRow`, `func loadAutoPicks(refresh: Bool) asy
 
 ## Called by
 
-- [[AppDelegate]] hosts it in the Settings window (`Sources/Pinpoint/AppDelegate.swift:479`).
+- [[AppDelegate]] hosts it in the Settings window (`Sources/Pinpoint/AppDelegate.swift:534`).
 
 ## Windows
 
@@ -83,6 +83,7 @@ Private: `chatGPTModelRow`, `chatGPTRow`, `func loadAutoPicks(refresh: Bool) asy
 - Capturing group: "Delay before capture" (the `CaptureDelay` options) with a hint that recordings count down after the area is picked, and "Show the pointer in screenshots" (`SettingsWindow.cs:294-304`).
 - Recording group: "Show the pointer in recordings", "Record system audio" and "Record the microphone", which follows changes made from the tray menu while the window is open (`SettingsWindow.cs:39-51`, `:306-317`).
 - Below them, "Transcripts for recording handoffs" shows whether the speech model is on this PC, with Download model ([[WhisperModel]] `EnsureAsync(this, userAsked: true)`) or Remove model, which also sets `DeclinedTranscriptModel` so Pinpoint doesn't ask again after the next recording. It rebuilds on `WhisperModel.Changed` (`SettingsWindow.cs:319-346`).
+- The after-capture group uses the same redaction-before-copy label, custom-terms field, and OCR/review guidance (`SettingsWindow.cs:348-359`).
 - The shortcuts list adds Ctrl+Shift+6 and Ctrl+Shift+7, each "press again to stop".
 - Windows group, last: "Open Pinpoint when you sign in to Windows" reads and writes the Run registry value through [[WindowsIntegration]] (and snaps back if Windows refuses); "Add Pinpoint to the Start menu" (`StartMenuShortcut`) and "Check for updates once a day" (`CheckForUpdates`), with a hint that the check only asks GitHub for the latest version number and never installs anything. When Pinpoint isn't running as `Pinpoint.exe` the startup box is disabled with a hint (`SettingsWindow.cs:421-439`).
 

@@ -29,8 +29,10 @@ internal sealed class StubHandler(Func<HttpRequestMessage, (int Code, string Bod
 }
 
 /// <summary>Fake OCR: returns fixed lines (in image pixels of whatever it's given), optionally per strip.</summary>
-internal sealed class FakeVision(Func<PixelImage, IReadOnlyList<RecognizedLine>> lines, IReadOnlyList<RectD>? faces = null) : IVisionEngine
+internal sealed class FakeVision(Func<PixelImage, IReadOnlyList<RecognizedLine>> lines, IReadOnlyList<RectD>? faces = null,
+    bool faceDetectionAvailable = true) : IVisionEngine
 {
+    public bool FaceDetectionAvailable => faceDetectionAvailable;
     public int Calls { get; private set; }
     public IReadOnlyList<RecognizedLine> RecognizeText(PixelImage image) { Calls++; return lines(image); }
     public IReadOnlyList<RectD> DetectFaces(PixelImage image) => faces ?? [];

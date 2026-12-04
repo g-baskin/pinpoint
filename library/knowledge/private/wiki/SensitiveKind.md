@@ -52,7 +52,7 @@ public enum SensitiveKind: String, Codable, CaseIterable, Sendable {
 
 ## Called by
 
-- [[SensitiveDetector]] tags each match; [[SensitiveRegion]] holds it; [[Analyzer]] adds `.face` (`Sources/PinpointCore/Analyzer.swift:50`).
+- [[SensitiveDetector]] tags each match; [[SensitiveRegion]] holds it; [[Analyzer]] adds `.face` (`Sources/PinpointCore/Analyzer.swift:82`).
 - [[AgentToolbox]] lists all raw values in the `redact_sensitive` schema and filters by kind (`Sources/PinpointCore/Agent.swift:65`, `:195`).
 - [[EditorModel]] `autoRedact(style:)` and [[EditAgent]] summarise counts by `label` (`Sources/Pinpoint/EditorModel.swift:292`, `Agent.swift:217`).
 

@@ -69,7 +69,7 @@ final class Workspace: ObservableObject {
 
 ## Called by
 
-- [[AppDelegate]] owns it (`workspace`), calls `open`, `saveCurrent`, sets `mode` (`Sources/Pinpoint/AppDelegate.swift:17`, `:70`, `:430-447`).
+- [[AppDelegate]] owns it (`workspace`), calls `open`, `saveCurrent`, sets `mode` (`Sources/Pinpoint/AppDelegate.swift:17`, `:72`, `:472-489`).
 - [[MainWindowController]] `windowWillClose` saves (`MainWindow.swift:457`); [[MainView]] and [[TrayView]] read and switch it.
 
 ## Windows

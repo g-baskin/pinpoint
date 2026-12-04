@@ -96,7 +96,7 @@ enum CaptureService {
 
 ## Called by
 
-- [[AppDelegate]] `applicationDidFinishLaunching`, `capture(_:)`, `handleSelection`, which also builds `RecordTarget`s (`Sources/Pinpoint/AppDelegate.swift:56`, `:195-256`, `:258-289`).
+- [[AppDelegate]] `applicationDidFinishLaunching`, `capture(_:)`, `handleSelection`, which also builds `RecordTarget`s (`Sources/Pinpoint/AppDelegate.swift:57-58`, `:207-261`, `:270-301`).
 - [[ScreenRecorder]] `RecordingController.record` builds `RecordingOptions` and calls `recordingSetup`; it reuses `isPermissionError` and `showPermissionHelp` (`Sources/Pinpoint/ScreenRecorder.swift:107`, `:113`, `:122`).
 - [[SelectionOverlay]] (`SelectionView.windowRect`) uses `cgOrigin`; `WindowInfo` appears in `SelectionResult` (`Sources/Pinpoint/SelectionOverlay.swift:6`, `:125`).
 

@@ -61,7 +61,7 @@ final class ScrollCaptureSession {
 
 ## Called by
 
-- [[AppDelegate]] `startScrolling`, after [[SelectionOverlay]] returns `.scrolling`; Control-Shift-5 during a session calls `finish()` (`Sources/Pinpoint/AppDelegate.swift:125`, `:190-203`).
+- [[AppDelegate]] `startScrolling`, after [[SelectionOverlay]] returns `.scrolling`; Control-Shift-5 during a session calls `finish()` (`Sources/Pinpoint/AppDelegate.swift:111`, `:183`, `:218-219`, `:297-318`).
 
 ## Windows
 

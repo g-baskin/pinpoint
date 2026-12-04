@@ -16,6 +16,7 @@ public sealed record RecognizedLine(string Text, RectD Rect, IReadOnlyList<OcrWo
 /// <summary>On-device text recognition and face detection. On Windows this is Windows.Media.Ocr and FaceDetector.</summary>
 public interface IVisionEngine
 {
+    bool FaceDetectionAvailable { get; }
     IReadOnlyList<RecognizedLine> RecognizeText(PixelImage image);
     IReadOnlyList<RectD> DetectFaces(PixelImage image);
 }
@@ -23,26 +24,35 @@ public interface IVisionEngine
 /// <summary>On-device analysis: text, sensitive-text boxes and faces. No network.</summary>
 public static class Analyzer
 {
-    public static Analysis Analyze(IVisionEngine engine, PixelImage image, bool faces = true, IReadOnlyList<string>? customTerms = null)
+    public static Analysis Analyze(IVisionEngine engine, PixelImage image, bool faces = true, IReadOnlyList<string>? customTerms = null) =>
+        AnalyzeStrips(engine, image, faces, customTerms, keepOverlap: false);
+
+    public static Analysis AnalyzeForPublication(IVisionEngine engine, PixelImage image, IReadOnlyList<string> customTerms)
     {
-        // OCR reads a very tall image (a scrolling capture) at reduced resolution and misses small text,
-        // so read it in overlapping strips; each strip keeps only what's centred in its own share of the overlap.
+        if (!engine.FaceDetectionAvailable) throw new InvalidOperationException("Face detection is unavailable");
+        return AnalyzeStrips(engine, image, faces: true, customTerms, keepOverlap: true);
+    }
+
+    private static Analysis AnalyzeStrips(IVisionEngine engine, PixelImage image, bool faces, IReadOnlyList<string>? customTerms, bool keepOverlap)
+    {
+        // Reading tall captures in strips keeps small text at a usable resolution.
         int w = image.Width, h = image.Height;
         int strip = Math.Max(1200, w * 3 / 2), overlap = 200;
         if (h <= strip + overlap) return AnalyzeWhole(engine, image, faces, customTerms);
         var lines = new List<OcrLine>();
         var sensitive = new List<SensitiveRegion>();
-        int top = 0;
-        while (top < h)
+        for (int top = 0; top < h;)
         {
             int bottom = Math.Min(h, top + strip);
             var piece = image.Crop(new RectD(0, top, w, bottom - top));
-            if (piece is null) break;
+            if (piece is null && !keepOverlap) break;
+            if (piece is null) throw new InvalidOperationException("Could not read the entire image for text recognition");
             var a = AnalyzeWhole(engine, piece, faces, customTerms);
             double ownLo = top == 0 ? 0 : top + overlap / 2, ownHi = bottom == h ? h : bottom - overlap / 2;
             bool Own(RectD r) => r.MidY >= ownLo && r.MidY < ownHi;
-            lines.AddRange(a.Lines.Select(l => l with { Rect = l.Rect.Offset(0, top) }).Where(l => Own(l.Rect)));
-            sensitive.AddRange(a.Sensitive.Select(s => s with { Rect = s.Rect.Offset(0, top) }).Where(s => Own(s.Rect)));
+            // For publication, keep both strips' detections: either scan may see a match the other missed.
+            lines.AddRange(a.Lines.Select(l => l with { Rect = l.Rect.Offset(0, top) }).Where(l => keepOverlap || Own(l.Rect)));
+            sensitive.AddRange(a.Sensitive.Select(s => s with { Rect = s.Rect.Offset(0, top) }).Where(s => keepOverlap || Own(s.Rect)));
             if (bottom == h) break;
             top = bottom - overlap;
         }

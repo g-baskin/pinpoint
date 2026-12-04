@@ -62,7 +62,7 @@ public struct Assistants: Sendable {
 ## Called by
 
 - [[EditorModel]] `summarize()` and `nameAndTag()` (`Sources/Pinpoint/EditorModel.swift:315`, `:325`).
-- [[AppDelegate]] `postProcess` for AI naming after a capture (`Sources/Pinpoint/AppDelegate.swift:212`).
+- [[AppDelegate]] `postProcess` for AI naming after a capture (`Sources/Pinpoint/AppDelegate.swift:442-448`).
 - [[LibraryModel]] `autoTag()` and `makeGuide()` (`Sources/Pinpoint/LibraryView.swift:78`, `:103`).
 
 ## Windows

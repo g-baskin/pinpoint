@@ -49,8 +49,8 @@ public struct SensitiveRegion: Codable, Equatable, Sendable {
 
 ## Called by
 
-- Created by [[Analyzer]] `analyze` (`Sources/PinpointCore/Analyzer.swift:45`, `:50`); stored in [[Analysis]] `sensitive`.
-- Turned into blur or redact markup by `Analyzer.redactions` (`Analyzer.swift:71-80`), which [[AgentToolbox]] and [[EditorModel]] call.
+- Created by [[Analyzer]] during both regular and publication analysis (`Sources/PinpointCore/Analyzer.swift:20-26`, `:75-83`); stored in [[Analysis]] `sensitive`.
+- Turned into blur or redact markup by `Analyzer.redactions` (`Analyzer.swift:103-112`), which [[AgentToolbox]] and [[EditorModel]] call.
 
 ## Windows
 

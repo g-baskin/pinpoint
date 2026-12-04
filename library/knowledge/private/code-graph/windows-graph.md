@@ -1,6 +1,6 @@
 # Windows Graph: Projects, Files and Main Flows
 
-> Category: Code Graph | Version: 1.2 | Date: December 2026 | Status: Active
+> Category: Code Graph | Version: 1.0 | Date: December 2026 | Status: Active
 
 For contributors working on the Windows app in `windows/`: which C# project and file leans on which, where the Windows-only pieces plug into the shared core, and how a capture or a screen recording travels from shortcut to library.
 
@@ -55,7 +55,7 @@ flowchart LR
     subgraph coreSide["Pinpoint.Core"]
     imageCodec["IImageCodec via ImageFiles.Codec"]
     textMeasurer["ITextMeasurer via TextMetrics.Current"]
-    visionEngine["IVisionEngine passed to Analyzer.Analyze"]
+    visionEngine["IVisionEngine passed to Analyzer.Analyze and AnalyzeForPublication"]
     secretStore["ISecretStore: DpapiSecretStore"]
     pngCodec["PngCodec default"]
     estimating["EstimatingTextMeasurer default"]
@@ -74,7 +74,7 @@ flowchart LR
 |---|---|---|---|
 | `IImageCodec` | `windows/src/Pinpoint.Core/Images.cs:150` | `WicCodec` (Windows Imaging Component), `windows/src/Pinpoint.App/Imaging.cs:77` | `Program.cs:24` |
 | `ITextMeasurer` | `windows/src/Pinpoint.Core/Annotation.cs:58` | `WpfTextMeasurer`, `Imaging.cs:105` | `Program.cs:25` |
-| `IVisionEngine` | `windows/src/Pinpoint.Core/Analyzer.cs:17` | `WindowsVision` (Windows OCR and face detection), `Imaging.cs:119` | `AppController.Vision`, `AppController.cs:20` |
+| `IVisionEngine` | `windows/src/Pinpoint.Core/Analyzer.cs:17-22` | `WindowsVision` (Windows OCR and face detection), `Imaging.cs:119-162` | `AppController.Vision`, `AppController.cs:20` |
 | `ISecretStore` | `windows/src/Pinpoint.Core/Storage.cs:66` | `DpapiSecretStore`, in the core itself, `Storage.cs:100` | `SecretStore.Default`, `Storage.cs:77-78` (memory store off Windows) |
 
 Unlike macOS, the annotation renderer is in the app (`AnnotationRenderer`, `windows/src/Pinpoint.App/Rendering.cs:14`), because it draws with WPF. Recording adds no interface: the capture, encoding and Whisper code lives in the app and calls the core's pure helpers (`RecordingGeometry`, `AudioMixer`, `RecordingHandoff`, `ModelDownload`) directly.
@@ -226,18 +226,19 @@ flowchart LR
     wcoreRecording["Recording.cs"]
     wcoreRecordingHandoff["RecordingHandoff.cs"]
     wcoreScrollStitcher["ScrollStitcher.cs"]
+    wcoreStillPublication["StillCapturePublication.cs"]
     wcoreStorage["Storage.cs"]
     wcoreTranscriptModel["TranscriptModel.cs"]
     wcoreUIRegionDetector["UIRegionDetector.cs"]
     wcoreUpdateCheck["UpdateCheck.cs"]
     end
     winAppController --> wcoreAnalyzer
-    winAppController --> wcoreAnnotation
     winAppController --> wcoreAssistants
     winAppController --> wcoreImages
     winAppController --> wcoreLLM
     winAppController --> wcoreLibrary
     winAppController --> wcoreRecording
+    winAppController --> wcoreStillPublication
     winAppController --> wcoreStorage
     winAppController --> wcoreUpdateCheck
     winAppSettings --> wcoreChatGPTPlan
@@ -301,7 +302,7 @@ flowchart LR
 
 ## Flow 1: capture, shortcut to editor
 
-This follows **Ctrl+Shift+1** (area or window mode). Full screen and all screens skip the overlay and call `Finish` directly (`AppController.cs:200-201`). As on macOS, the capture is on disk before the editor opens, and OCR naming and AI tags arrive later from a background task. A running recording does not block screenshots.
+This follows **Ctrl+Shift+1** (area or window mode). Full screen and all screens skip the overlay and call `Finish` directly (`AppController.cs:201-202`). Successful stills enter the [publication flow](#still-publication); cancelled picks or capture failures do not. A running recording does not block screenshots.
 
 ```mermaid
 sequenceDiagram
@@ -310,10 +311,6 @@ sequenceDiagram
     participant controller as AppController
     participant screen as ScreenCapture
     participant overlay as SelectionOverlay
-    participant store as LibraryStore
-    participant workspace as Workspace
-    participant editor as EditorModel
-    participant bg as PostProcess Task.Run
 
     user->>hotKeys: Ctrl+Shift+1
     hotKeys->>controller: WM_HOTKEY handler, Capture(Area)
@@ -324,9 +321,10 @@ sequenceDiagram
     else capturing already
         controller-->>user: return
     end
-    controller->>screen: MonitorUnderCursor, ForegroundAppName
+    Note right of controller: Remaining steps assume the guards allow a new capture
+    controller->>screen: MonitorUnderCursor and ForegroundAppName
     opt capture delay above zero
-        controller->>controller: Countdown.Run on the display under the mouse
+        controller->>controller: await Countdown.Run on the display under the mouse; return if cancelled
     end
     controller->>screen: VisibleWindows, then Screenshot for every display (Task.Run)
     screen-->>controller: frozen PixelImage per display
@@ -336,33 +334,77 @@ sequenceDiagram
     controller->>overlay: Dismiss all
     alt Region
         controller->>controller: frozen.Crop(rect)
-    else Window in window mode
-        controller->>screen: CaptureWindow (PrintWindow)
-        Note over controller,screen: null when blank, then crop the frozen image
+    else Window
+        opt window mode
+            controller->>screen: CaptureWindow (PrintWindow)
+        end
+        controller->>controller: use window image or crop the frozen image
+    else AllScreens
+        controller->>screen: ScreenshotAll after overlays close
     else Scrolling
         controller->>controller: StartScrolling (Flow 2)
     else Cancelled
         controller-->>user: capturing = false
     end
-    controller->>store: Create(image, name, app) (Task.Run)
-    store-->>controller: CaptureMeta (original.png, thumb.png, meta.json written)
-    controller->>controller: LibraryChanged, copy to clipboard if on
-    controller->>workspace: Open(meta, image) and ShowMain
-    workspace->>editor: new EditorModel (starts analysis)
-    controller->>bg: PostProcess(meta, image)
-    bg->>bg: Analyzer.Analyze(faces false), SuggestedName, optional AI name and tags
-    bg->>store: WriteMeta on the UI thread, keeping user edits
+    opt a still image was obtained
+        controller->>controller: await Finish(image, app), see Still publication
+    end
 ```
 
 | Step | Source |
 |---|---|
-| Hotkey dispatch | `HotKeys.cs:36-44`, registration `AppController.cs:76-86` |
-| Guards | `AppController.cs:180-190` |
-| Delay, freeze and overlays | `AppController.cs:193-217`; `Screenshot` and `ScreenshotAll` draw the pointer through `PointerShot` when "Show the pointer in screenshots" is on (`ScreenCapture.cs:55-81`) |
+| Hotkey dispatch | `HotKeys.cs:36-44`, registration `AppController.cs:77-87` |
+| Guards | `AppController.cs:181-191` |
+| Delay, freeze and overlays | `AppController.cs:194-218`; `Screenshot` and `ScreenshotAll` draw the pointer through `PointerShot` when "Show the pointer in screenshots" is on (`ScreenCapture.cs:55-81`) |
 | Smart selection | `SelectionOverlay.cs:194-195` (`UIRegionDetector.Detect`, cached per window handle) |
-| Result handling | `AppController.OnSelection`, `AppController.cs:227-280` |
-| Save, copy, open | `AppController.Finish`, `AppController.cs:312-343`; `Workspace.Open`, `LibraryModel.cs:252-259` |
-| Background naming | `AppController.PostProcess`, `AppController.cs:426-483` |
+| Result handling | `AppController.OnSelection`, `AppController.cs:228-281` |
+
+### Still publication
+
+`Finish` awaits `PublishStill` for each completed still, including stitched captures. `OpenImage` awaits the same method for each readable import, with copy always false. The worker prepares the result and attempts the Library writes; the controller awaits that result before it can touch the clipboard.
+
+```mermaid
+flowchart TD
+    capture["Finish: screenshot settings"] --> prepare
+    imported["OpenImage: protection and custom terms, copy false"] --> prepare
+    prepare["StillCapturePublication.Prepare in Task.Run"] --> protect{"Protection on?"}
+    protect -->|no| original["Use source image as publication candidate"]
+    protect -->|yes| scan["AnalyzeForPublication: require face detection support; scan locally with custom terms and keep overlap detections; validate and flatten opaque masks"]
+    scan -->|valid render| ready["Use flattened image as publication candidate"]
+    scan -->|scan or render blocked| blocked["No publication candidate"]
+    original --> create
+    ready --> create
+    blocked --> create
+    create["Create Library entry from original"] -->|throws| error["Report create error; no copy or naming for this item"]
+    create -->|returns| saveNeeded{"Protected and valid render?"}
+    saveNeeded -->|yes| save["Save editable masks and flattened preview"]
+    saveNeeded -->|no| copyGate
+    save -->|failed| finishPublish
+    save -->|saved| copyGate
+    copyGate{"Copy requested and candidate available?"} -->|yes| adapter["Bitmaps.CopyToClipboard: prepare bitmap and PNG, then set clipboard"]
+    copyGate -->|no| finishPublish
+    adapter -->|success| finishPublish
+    adapter -->|failure| log["Log error; never fall back to the original"] --> finishPublish
+    finishPublish["Notify Library and schedule PostProcess"] --> review{"Protected scan, save or requested copy blocked?"}
+    review -->|yes| open["Open saved capture for review, even with auto-open off"]
+    review -->|no| normal["Open only if requested, or if importing"]
+```
+
+When `FaceDetector.IsSupported` is false, `WindowsVision.FaceDetectionAvailable` is false. `Analyzer.AnalyzeForPublication` throws before OCR and `Prepare` returns a blocked result. With face detection available, the protected analyzer retains all OCR lines and sensitive regions, including faces, from overlapping strips. Regular `Analyzer.Analyze` still deduplicates by strip ownership, and regular `WindowsVision.DetectFaces` returns an empty list when unsupported.
+
+An unavailable or failed scan, no readable text or matches, invalid box or unusable render leaves no publication candidate. The protected clipboard payload has no original file reference. Encoding failure occurs before clipboard mutation; an OS write failure need not preserve the clipboard. The Windows tray notice can reopen the capture for review. Review the copied pixels even on success: OCR can miss a secret while finding another match.
+
+`PostProcess` runs separate local OCR without faces for search and an offline name. Only unprotected items with AI naming enabled and configured can call the AI naming callback. Final metadata writes return to the UI dispatcher and preserve user name/tag edits in the open editor. Manual sharing and recording poster naming are unchanged.
+
+| Step | Evidence |
+|---|---|
+| Worker, save/copy ordering, and review | `AppController.cs:313-368`, `windows/src/Pinpoint.Core/Library.cs:82-107` |
+| Preparation, copy and AI gates | `windows/src/Pinpoint.Core/StillCapturePublication.cs:13-66` |
+| Protected scan wiring and regular vs. protected overlap handling | `AppController.cs:342-343`, `windows/src/Pinpoint.Core/Analyzer.cs:27-60` |
+| Face detection capability and regular no-faces fallback | `windows/src/Pinpoint.App/Imaging.cs:124-125`, `:151-154` |
+| Clipboard payload | `windows/src/Pinpoint.App/Imaging.cs:48-54` |
+| Imports and batch errors | `AppController.cs:545-579` |
+| Local and optional AI naming | `AppController.cs:453-513` |
 
 ## Flow 2: scrolling capture
 
@@ -393,7 +435,7 @@ sequenceDiagram
     end
 ```
 
-Source: `AppController.StartScrolling`, `AppController.cs:282-310`; `ScrollCaptureSession.cs:34-92`; exclusion from capture with `SetWindowDisplayAffinity`, `ScrollCaptureSession.cs:122`. `ScrollStitcher` is shared core code (`windows/src/Pinpoint.Core/ScrollStitcher.cs`).
+Source: `AppController.StartScrolling`, `AppController.cs:283-311`; `ScrollCaptureSession.cs:34-92`; exclusion from capture with `SetWindowDisplayAffinity`, `ScrollCaptureSession.cs:122`. `ScrollStitcher` is shared core code (`windows/src/Pinpoint.Core/ScrollStitcher.cs`).
 
 ## Flow 3: agent edit uses the shared loop
 
@@ -422,11 +464,11 @@ sequenceDiagram
     editor->>editor: one Checkpoint if markup or crop changed, then name and tags
 ```
 
-Source: `windows/src/Pinpoint.App/EditorModel.cs:484-518`; `windows/src/Pinpoint.Core/Agent.cs:15` (`AgentToolbox`), `227` (`EditAgent.RunAsync`).
+Source: `windows/src/Pinpoint.App/EditorModel.cs:481-515`; `windows/src/Pinpoint.Core/Agent.cs:15` (`AgentToolbox`), `227` (`EditAgent.RunAsync`).
 
 ## Flow 4: screen recording, shortcut to handoff
 
-This follows **Ctrl+Shift+6** (Record Area or Window) from the shortcut to a saved `.mp4` with a handoff. **Ctrl+Shift+7** (Record Full Screen) skips the overlay and records the display under the mouse (`AppController.cs:196`). Pressing either record shortcut while recording stops it. Every recording, whatever ends it, is saved by `RecordingController.Finish`. The behaviour behind each step (states, audio mixing, failure handling, the transcript model) is in [`../capture/capture-pipeline.md`](../capture/capture-pipeline.md#windows-screen-recording).
+This follows **Ctrl+Shift+6** (Record Area or Window) from the shortcut to a saved `.mp4` with a handoff. **Ctrl+Shift+7** (Record Full Screen) skips the overlay and records the display under the mouse (`AppController.cs:197`). Pressing either record shortcut while recording stops it. Every recording, whatever ends it, is saved by `RecordingController.Finish`. The behaviour behind each step (states, audio mixing, failure handling, the transcript model) is in [`../capture/capture-pipeline.md`](../capture/capture-pipeline.md#windows-screen-recording).
 
 ```mermaid
 sequenceDiagram
@@ -476,7 +518,7 @@ sequenceDiagram
     end
     rc->>rc: Reset to Idle, remove the temp folder
     rc->>controller: Imported(meta, poster), RecordingImported
-    controller->>controller: LibraryChanged, open in the video player or notify, PostProcess(poster)
+    controller->>controller: LibraryChanged, open in the video player or notify, PostProcess with an unprotected poster
     controller->>builder: Build(id, library)
     builder->>video: ReadSpeechAudio, then WhisperModel.EnsureAsync and Whisper.net
     builder->>video: Sample and FrameAt for RecordingHandoff.PickKeyFrames
@@ -486,18 +528,18 @@ sequenceDiagram
 
 | Step | Source |
 |---|---|
-| Shortcuts and routing | registration `AppController.cs:84-85`; recorder guards `AppController.cs:181-185` |
-| Pick to `RecordTarget` | `AppController.OnSelection`, `AppController.cs:234-247`; `RecordTarget`, `ScreenRecorder.cs:19-32`; handles from `SelectionAdjust`, `windows/src/Pinpoint.Core/Recording.cs:83-145` |
-| Hand to the controller | `AppController.StartRecording`, `AppController.cs:345-348`; controller wired at `AppController.cs:55-62` |
+| Shortcuts and routing | registration `AppController.cs:85-86`; recorder guards `AppController.cs:182-186` |
+| Pick to `RecordTarget` | `AppController.OnSelection`, `AppController.cs:235-248`; `RecordTarget`, `ScreenRecorder.cs:19-32`; handles from `SelectionAdjust`, `windows/src/Pinpoint.Core/Recording.cs:83-145` |
+| Hand to the controller | `AppController.StartRecording`, `AppController.cs:372-375`; controller wired at `AppController.cs:56-63` |
 | Countdown and start | `RecordingController.Record`, `RecordingController.cs:37-80` |
 | Recorder start | `ScreenRecorder.Start`, `ScreenRecorder.cs:82-127` (`new Mp4Writer` at `:100`) |
 | Frames and audio | `WriteVideo` at `ScreenRecorder.cs:203` and `220`; `WriteAudio` at `246-254`; `Mp4Writer`, `ScreenRecorder.cs:500-689` |
 | Stop and close | `ScreenRecorder.Stop` and `Dispose`, `ScreenRecorder.cs:268-312` |
 | Probe, save or rescue | `RecordingController.Finish`, `RecordingController.cs:125-168`; `VideoFile.Probe`, `VideoFile.cs:97-111`; `LibraryStore.CreateRecording`, `windows/src/Pinpoint.Core/Library.cs:117-146` |
-| After saving | `AppController.RecordingImported`, `AppController.cs:350-358` |
+| After saving | `AppController.RecordingImported`, `AppController.cs:377-385` |
 | Handoff | `RecordingHandoffBuilder.Build`, `RecordingHandoffBuilder.cs:21`; rules in `windows/src/Pinpoint.Core/RecordingHandoff.cs`; model in `WhisperModel.cs` and `windows/src/Pinpoint.Core/TranscriptModel.cs` |
 
-Two other paths reach the same save. Quitting calls `RecordingController.StopForQuit`, which waits for `Finish`. Signing out goes from `Program`'s `SessionEnding` handler through `AppController.SaveRecordingForSessionEnd` (`Program.cs:41-45`, `AppController.cs:159`) to `RecordingController.SaveForSessionEnd` (`RecordingController.cs:197`), which probes and calls `CreateRecording` on the calling thread with no dialogs and no handoff.
+Two other paths reach the same save. Quitting calls `RecordingController.StopForQuit`, which waits for `Finish`. Signing out goes from `Program`'s `SessionEnding` handler through `AppController.SaveRecordingForSessionEnd` (`Program.cs:41-45`, `AppController.cs:160`) to `RecordingController.SaveForSessionEnd` (`RecordingController.cs:197`), which probes and calls `CreateRecording` on the calling thread with no dialogs and no handoff.
 
 ## How it was derived
 
@@ -516,6 +558,8 @@ So `Program.cs` gains no type edge from the recording port: its `SessionEnding` 
 The Mermaid was not rendered or parsed: no local Mermaid CLI is installed, and nothing was sent to a remote renderer. Snapshot: branch `dev`, commit `35c0a7a`, with the Windows recording port uncommitted in the working tree (the new files listed in the ledgers are untracked, and `AppController.cs`, `AppSettings.cs`, `Imaging.cs`, `LibraryModel.cs`, `MainWindow.cs`, `Native.cs`, `Program.cs`, `ScreenCapture.cs`, `SelectionOverlay.cs`, `SettingsWindow.cs`, `Ui.cs` and `Pinpoint.Core/Library.cs` are modified).
 
 December 2026 update: the Start menu, sign-in and update-notice change added `WindowsIntegration.cs` (app) and `UpdateCheck.cs` (core) and three edges, `AppController.cs` and `SettingsWindow.cs` to `WindowsIntegration.cs` and `AppController.cs` to `UpdateCheck.cs`. They were added by hand from the source; the script was not re-run, so the totals above describe the November snapshot. `WindowsIntegration.cs` otherwise uses only `Native.cs` and `Log.cs`, which the graph leaves out.
+
+The still-publication refresh at `dev` `d25f4f9` plus working-tree changes replaces the app controller’s direct `AnnotationKind` edge with an edge to `StillCapturePublication`. Inside the core (not drawn here), that file names `Analysis`, `Annotation` / `AnnotationKind` / `Rgba`, and `PixelImage`. See the [still-publication trace](#still-publication) for the controller and adapter calls.
 
 ## Flow 5: launch housekeeping and the update notice
 
@@ -554,10 +598,10 @@ sequenceDiagram
 
 | Step | Source |
 |---|---|
-| Sync at launch and on setting change | `AppController.cs:66-69`, `:95-99`; `WindowsIntegration.Sync`, `WindowsIntegration.cs:182-199` |
-| Timer and check | `AppController.StartUpdateChecks` and `CheckForUpdates`, `AppController.cs:550-605` |
+| Sync at launch and on setting change | `AppController.cs:67-70`, `:96-100`; `WindowsIntegration.Sync`, `WindowsIntegration.cs:182-199` |
+| Timer and check | `AppController.StartUpdateChecks` and `CheckForUpdates`, `AppController.cs:583-638` |
 | Rules (due, newer, allowed page, parsing) | `windows/src/Pinpoint.Core/UpdateCheck.cs:21-64` |
-| Opening the page | `AppController.OpenReleasePage`, `AppController.cs:608-617` |
+| Opening the page | `AppController.OpenReleasePage`, `AppController.cs:641-650` |
 
 ## Edge ledger
 
@@ -637,12 +681,12 @@ sequenceDiagram
 | From | To | Symbols |
 |---|---|---|
 | `AppController.cs` | `Analyzer.cs` | `Analysis`, `Analyzer` |
-| `AppController.cs` | `Annotation.cs` | `AnnotationKind` |
 | `AppController.cs` | `Assistants.cs` | `Assistants` |
 | `AppController.cs` | `Images.cs` | `ImageFiles`, `PixelImage` |
 | `AppController.cs` | `LLM.cs` | `ILLMClient`, `LLMException` |
 | `AppController.cs` | `Library.cs` | `CaptureMeta`, `LibraryStore` |
 | `AppController.cs` | `Recording.cs` | `CaptureDelay` |
+| `AppController.cs` | `StillCapturePublication.cs` | `StillCapturePublication` |
 | `AppController.cs` | `Storage.cs` | `AppPaths` |
 | `AppController.cs` | `UpdateCheck.cs` | `ReleaseInfo`, `UpdateCheck` |
 | `AppSettings.cs` | `ChatGPTPlan.cs` | `ChatGPTAccount`, `ChatGPTPlanClient`, `ModelPicker` |

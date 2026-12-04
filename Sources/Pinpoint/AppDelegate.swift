@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var settingsWindow: NSWindow?
     private var overlays: [SelectionOverlay] = []
     private var capturing = false
+    private var importingImages = false
     private var scrollSession: ScrollCaptureSession?
     // Stored untyped because RecordingController needs macOS 15 and stored properties can't be availability-gated.
     private var recordingBox: AnyObject?
@@ -235,11 +236,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let windows = CaptureService.visibleWindows()
             do {
                 if mode == .screen {
-                    finishCapture(try await CaptureService.captureScreen(mouseScreen), app: frontApp)
+                    await finishCapture(try await CaptureService.captureScreen(mouseScreen), app: frontApp)
                     return
                 }
                 if mode == .allScreens {
-                    finishCapture(try await CaptureService.captureAllScreens(), app: frontApp)
+                    await finishCapture(try await CaptureService.captureAllScreens(), app: frontApp)
                     return
                 }
                 // Freeze every display and show the picker on all of them at once.
@@ -282,16 +283,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .cancelled:
             capturing = false
         case .allScreens:
-            do { finishCapture(try await CaptureService.captureAllScreens(), app: app) }
+            do { await finishCapture(try await CaptureService.captureAllScreens(), app: app) }
             catch { capturing = false; showError(error) }
         case .region(let r):
-            if let img = frozen.cropping(to: r) { finishCapture(img, app: app) } else { capturing = false }
+            if let img = frozen.cropping(to: r) { await finishCapture(img, app: app) } else { capturing = false }
         case .window(let w, let r):
             // Window mode grabs the window itself (even the parts hidden behind others); area mode keeps what was on screen.
             if mode == .window, let img = try? await CaptureService.captureWindow(w.id, scale: scale) {
-                finishCapture(img, app: w.owner)
+                await finishCapture(img, app: w.owner)
             } else if let img = frozen.cropping(to: r) {
-                finishCapture(img, app: w.owner)
+                await finishCapture(img, app: w.owner)
             } else { capturing = false }
         case .scrolling(let r):
             await startScrolling(CGRect(x: r.minX / scale, y: r.minY / scale, width: r.width / scale, height: r.height / scale),
@@ -303,7 +304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let session = ScrollCaptureSession(screen: screen, rect: rect, scale: screen.backingScaleFactor, previousApp: frontRunning) { [weak self] image in
             guard let self else { return }
             self.scrollSession = nil
-            if let image { self.finishCapture(image, app: app) } else { self.capturing = false }
+            if let image { Task { await self.finishCapture(image, app: app) } } else { self.capturing = false }
         }
         scrollSession = session
         do { try await session.start() } catch {
@@ -316,20 +317,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func finishCapture(_ image: CGImage, app: String?) {
-        capturing = false
+    private func finishCapture(_ image: CGImage, app: String?) async {
+        defer { capturing = false }
         let settings = AppSettings.shared
+        let openEditor = settings.openEditorAfterCapture
+        let copy = settings.copyAfterCapture
         do {
-            let meta = try library.create(image: image, name: "\(app ?? "Screen") \(Date().formatted(date: .abbreviated, time: .shortened))", sourceApp: app)
-            NotificationCenter.default.post(name: .pinpointLibraryChanged, object: nil)
-            if settings.copyAfterCapture, let d = ImageFiles.encode(image) {
-                NSPasteboard.general.clearContents(); NSPasteboard.general.setData(d, forType: .png)
-            }
-            if settings.openEditorAfterCapture {
-                if let ed = openEditor(meta: meta, image: image), settings.autoRedactOnCapture { autoRedactWhenReady(ed) }
-            }
-            postProcess(meta: meta, image: image)
+            let (meta, review) = try await publishStill(
+                image, name: "\(app ?? "Screen") \(Date().formatted(date: .abbreviated, time: .shortened))", app: app,
+                protect: settings.autoRedactOnCapture, copy: copy, terms: settings.redactTerms)
+            if openEditor || review { self.openEditor(meta: meta, image: image) }
+            if review { showRedactionReview(copyRequested: copy) }
         } catch { showError(error) }
+    }
+
+    private func publishStill(_ image: CGImage, name: String, app: String?, protect: Bool, copy: Bool,
+                              terms: [String]) async throws -> (CaptureMeta, Bool) {
+        let store = library
+        let (meta, publication, saveFailed) = try await Task.detached(priority: .userInitiated) {
+            let publication = StillCapturePublication.prepare(image, protect: protect, copyRequested: copy, terms: terms,
+                scan: { try Analyzer.analyzeForPublication($0, customTerms: $1) },
+                render: { Renderer.flatten(base: $0, annotations: $1, crop: nil) })
+            let original = try store.create(image: image, name: name, sourceApp: app)
+            if protect, let rendered = publication.image {
+                var marked = original
+                marked.annotations = publication.annotations
+                do { try store.save(marked, rendered: rendered); return (marked, publication, false) }
+                catch { PinpointLog.storage.error("Couldn't save automatic redactions") }
+                return (original, publication, true)
+            }
+            return (original, publication, false)
+        }.value
+        var copied = false
+        if !saveFailed {
+            do { copied = try publication.copy { try Clipboard.writeCapturePNG($0) } }
+            catch { PinpointLog.capture.error("Couldn't write capture to clipboard") }
+        }
+        NotificationCenter.default.post(name: .pinpointLibraryChanged, object: nil)
+        postProcess(meta: meta, image: image, publication: publication)
+        return (meta, saveFailed || publication.needsReview(copied: copied))
+    }
+
+    private func showRedactionReview(copyRequested: Bool) {
+        let alert = NSAlert()
+        alert.messageText = copyRequested ? "Capture not copied" : "Image needs redaction review"
+        alert.informativeText = "The original was kept in your library. Review the image in the editor before sharing."
+        activate()
+        alert.runModal()
     }
 
     // MARK: Recording
@@ -345,7 +379,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func recordingImported(_ meta: CaptureMeta, poster: CGImage?) {
         NotificationCenter.default.post(name: .pinpointLibraryChanged, object: nil)
         if AppSettings.shared.openEditorAfterCapture, let url = library.videoURL(meta.id) { NSWorkspace.shared.open(url) }
-        if let poster { postProcess(meta: meta, image: poster) }
+        if let poster { postProcess(meta: meta, image: poster, publication: .unprotected(poster)) }
         RecordingHandoffBuilder.shared.build(meta.id, store: library)
     }
 
@@ -387,16 +421,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.button?.title = String(format: " %d:%02d", secs / 60, secs % 60)
     }
 
-    private func autoRedactWhenReady(_ model: EditorModel, tries: Int = 0) {
-        if model.analysis != nil { model.autoRedact(style: .blur); return }
-        guard tries < 40 else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.autoRedactWhenReady(model, tries: tries + 1) }
-    }
-
     /// Background: OCR for search + offline name, then optional AI name & tags.
-    private func postProcess(meta: CaptureMeta, image: CGImage) {
+    private func postProcess(meta: CaptureMeta, image: CGImage, publication: StillCapturePublication) {
         let store = library
-        let useAI = AppSettings.shared.autoNameWithAI && AppSettings.shared.isAIConfigured
+        let useAI = !publication.isProtected && AppSettings.shared.autoNameWithAI && AppSettings.shared.isAIConfigured
         var aiClient: LLMClient?
         if useAI {
             do { aiClient = try AppSettings.shared.makeClient(fast: true) } catch { PinpointLog.ai.error("AI naming unavailable: \(error.localizedDescription, privacy: .public)") }
@@ -413,8 +441,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             if let client {
                 do {
-                    let r = try await Assistants(client: client).nameAndTags(image: image, ocrText: m.ocrText, app: m.sourceApp)
-                    m.name = r.name; m.tags = r.tags; m.aiNamed = true
+                    try await publication.nameWithAI { allowedImage in
+                        let r = try await Assistants(client: client).nameAndTags(image: allowedImage, ocrText: m.ocrText, app: m.sourceApp)
+                        m.name = r.name; m.tags = r.tags; m.aiNamed = true
+                    }
                 } catch { PinpointLog.ai.error("AI naming failed: \(error.localizedDescription, privacy: .public)") }
             }
             let final = m
@@ -463,22 +493,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func openImage() {
+        guard !importingImages else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = true
         activate()
         guard panel.runModal() == .OK else { return }
-        var failed: [String] = []
-        for url in panel.urls {
-            guard let img = ImageFiles.load(url) else { failed.append("\(url.lastPathComponent): not a readable image"); continue }
-            do {
-                let meta = try library.create(image: img, name: url.deletingPathExtension().lastPathComponent, sourceApp: nil)
-                openEditor(meta: meta, image: img)
-                postProcess(meta: meta, image: img)
-            } catch { failed.append("\(url.lastPathComponent): \(error.localizedDescription)") }
+        importingImages = true
+        let protect = AppSettings.shared.autoRedactOnCapture
+        let terms = AppSettings.shared.redactTerms
+        let urls = panel.urls
+        Task {
+            defer { importingImages = false }
+            var failed: [String] = []
+            var reviewTarget: UUID?
+            for url in urls {
+                guard let img = ImageFiles.load(url) else { failed.append("\(url.lastPathComponent): not a readable image"); continue }
+                do {
+                    let (meta, review) = try await publishStill(img, name: url.deletingPathExtension().lastPathComponent,
+                                                                app: nil, protect: protect, copy: false, terms: terms)
+                    if review { reviewTarget = meta.id }
+                    openEditor(meta: meta, image: img)
+                } catch { failed.append("\(url.lastPathComponent): \(error.localizedDescription)") }
+            }
+            if let id = reviewTarget {
+                if workspace.editor?.meta.id != id { openEditor(id: id) }
+                showRedactionReview(copyRequested: false)
+            }
+            if !failed.isEmpty { showError(LLMError("Couldn't open \(failed.count == 1 ? "1 file" : "\(failed.count) files"):\n" + failed.joined(separator: "\n"))) }
         }
-        NotificationCenter.default.post(name: .pinpointLibraryChanged, object: nil)
-        if !failed.isEmpty { showError(LLMError("Couldn't open \(failed.count == 1 ? "1 file" : "\(failed.count) files"):\n" + failed.joined(separator: "\n"))) }
     }
 
     func showLibrary() { showMain(mode: .library) }

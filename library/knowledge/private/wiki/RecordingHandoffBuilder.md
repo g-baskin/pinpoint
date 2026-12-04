@@ -70,7 +70,7 @@ Private: `running: [UUID: Task<URL, Error>]` (`RecordingHandoffBuilder.swift:12`
 
 ## Called by
 
-- [[AppDelegate]] `recordingImported` starts a build for each new recording (`Sources/Pinpoint/AppDelegate.swift:349`).
+- [[AppDelegate]] `recordingImported` starts a build for each new recording (`Sources/Pinpoint/AppDelegate.swift:383`).
 - [[LibraryModel]] `copyForAgent` uses `isBuilding` and `markdownURL`; `exportHandoff` uses `markdownURL` (`Sources/Pinpoint/LibraryView.swift:62-67`, `:88-91`).
 
 ## Windows

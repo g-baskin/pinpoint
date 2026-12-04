@@ -5,6 +5,14 @@ import ImageIO
 import UniformTypeIdentifiers
 
 public enum Clipboard {
+    public static func writeCapturePNG(_ image: CGImage, to pasteboard: NSPasteboard = .general) throws {
+        guard let png = ImageFiles.encode(image) else { throw LibraryError("Could not encode capture for the clipboard") }
+        let item = NSPasteboardItem()
+        guard item.setData(png, forType: .png) else { throw LibraryError("Could not prepare capture for the clipboard") }
+        pasteboard.clearContents()
+        guard pasteboard.writeObjects([item]) else { throw LibraryError("Could not write capture to the clipboard") }
+    }
+
     /// Writes one item with PNG and TIFF, plus the file's URL when given: image apps paste the pixels,
     /// while terminals and Finder, which can't take image data, get the file.
     @discardableResult

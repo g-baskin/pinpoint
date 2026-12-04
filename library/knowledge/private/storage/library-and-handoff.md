@@ -66,7 +66,9 @@ public struct CaptureMeta: Codable, Identifiable, Equatable, Sendable {
 
 ```mermaid
 flowchart TD
-    capture[finishCapture or openImage] --> create[create: folder, original.png, thumb.jpg, meta.json]
+    capture[finishCapture or openImage] --> publish[publishStill]
+    publish --> create[create: folder, original.png, thumb.jpg, meta.json]
+    create -->|protected still with valid masks and render| save
     editorSave[EditorModel.save] --> save[save: modified date, rendered.png, thumb.jpg from render, meta.json]
     postProcess[background OCR and naming] --> writeMeta[writeMeta: meta.json only]
     analysisDone[editor analysis fills ocrText] --> writeMeta
@@ -82,6 +84,8 @@ flowchart TD
 | `delete(_:)` | Moves the whole folder to the Trash (`trashItem`), so deletion is recoverable from Finder |
 
 Image files go through `ImageFiles.write` (`Sources/PinpointCore/ImageIO.swift`), which encodes with ImageIO and writes atomically. `bestImage(_:)` returns `rendered.png` when it exists and the original otherwise; copying, dragging out of the library and guides use it.
+
+For a protected still, `publishStill` creates the entry from the original and then passes the black-box annotations and flattened image to the existing `save` method. The thumbnail and `rendered.png` reflect the masks after a successful save; neither rewrites `original.png`. This also applies to protected imports on both platforms. The original and locally recognised text can still contain sensitive information. Manual sharing still uses its existing image and file selection rules; see [still publication](../capture/capture-pipeline.md#after-a-still-capture-or-import).
 
 ### Search
 
@@ -167,7 +171,7 @@ The two image-copy items in the same menu copy pictures, not text; see [`../edit
 | `listenOnPrompt` | Bool | true | Start dictation when that prompt opens |
 | `dictationSource` | String | `auto` | `auto`, `external` or `builtin` |
 | `micUID` | String | Empty (system default) | Microphone for built-in dictation |
-| `customRedactTerms` | String | Empty | Comma or newline separated words auto-redact always covers |
+| `customRedactTerms` | String | Empty | Comma or newline separated terms matched against recognised text |
 
 `Sources/PinpointCore/ChatGPTPlan.swift` adds `chatgptHostId` (stable sign-in host id) and `chatgptModelCache` with `chatgptModelCacheDate` (the plan's model list, cached for a day). The main window's frame is saved by AppKit under the autosave name `PinpointMain` (`Sources/Pinpoint/MainWindow.swift`).
 

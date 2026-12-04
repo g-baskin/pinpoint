@@ -350,11 +350,11 @@ internal sealed class SettingsWindow : Window
         var p = new StackPanel();
         p.Children.Add(Check("Copy to clipboard", _s.CopyAfterCapture, v => _s.CopyAfterCapture = v));
         p.Children.Add(Check("Open in editor", _s.OpenEditorAfterCapture, v => _s.OpenEditorAfterCapture = v));
-        p.Children.Add(Check("Auto-blur sensitive info (on-device)", _s.AutoRedactOnCapture, v => _s.AutoRedactOnCapture = v));
+        p.Children.Add(Check("Redact sensitive info before automatic copy (on-device)", _s.AutoRedactOnCapture, v => _s.AutoRedactOnCapture = v));
         var words = new TextBox { Text = _s.CustomRedactTerms, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MinHeight = 44, Padding = new Thickness(3) };
         words.LostFocus += (_, _) => _s.CustomRedactTerms = words.Text;
         p.Children.Add(Field("Always redact these words (comma separated, for example Storewren, Acme Corp)", words));
-        p.Children.Add(Hint("Auto-redact covers emails, API keys and tokens, account and ad IDs (Meta act_…, pixel IDs, Stripe, Google Ads and Analytics), phone and card numbers, IP addresses, SSNs, faces, and these words."));
+        p.Children.Add(Hint("Auto-redact covers emails, API keys and tokens, account and ad IDs (Meta act_…, pixel IDs, Stripe, Google Ads and Analytics), phone and card numbers, IP addresses, SSNs, faces, and these words. OCR can miss sensitive details even when it finds a match. Review copied images before sharing. If a copy is blocked, the original stays in your library and opens in the editor."));
         p.Children.Add(Check("Name & tag with AI", _s.AutoNameWithAI, v => _s.AutoNameWithAI = v));
         return p;
     }

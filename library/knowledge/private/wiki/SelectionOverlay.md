@@ -80,7 +80,7 @@ Grouped private view: `private final class SelectionView: NSView` (`SelectionOve
 
 ## Called by
 
-- [[AppDelegate]] `capture(_:)` creates one per screen and handles the result in `handleSelection` (`Sources/Pinpoint/AppDelegate.swift:245-260`, `:269-300`); `.scrolling` goes to `startScrolling` and a [[ScrollCaptureSession]]; in record-area mode `.region` and `.window` go to `startRecording` and [[ScreenRecorder]].
+- [[AppDelegate]] `capture(_:)` creates one per screen and handles the result in `handleSelection` (`Sources/Pinpoint/AppDelegate.swift:246-261`, `:270-301`); `.scrolling` goes to `startScrolling` and a [[ScrollCaptureSession]]; in record-area mode `.region` and `.window` go to `startRecording` and [[ScreenRecorder]].
 
 ## Windows
 

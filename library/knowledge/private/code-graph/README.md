@@ -26,16 +26,29 @@ Entry point for the Pinpoint code graph: what each diagram shows, how it was der
 
 If `Sources/` changes, regenerate with the commands below and update this table. The Windows graph has its own snapshot and derivation notes in [`windows-graph.md`](windows-graph.md#how-it-was-derived).
 
+### Still-publication refresh
+
+The still-publication flow and affected file/type edges were checked on `dev` at `d25f4f9` plus the local working-tree implementation on 4 December 2026. The table above records the original graph snapshot, not the revision of every edge. These SHA-256 prefixes identify the controller and policy bytes inspected for the refresh:
+
+| Source | SHA-256 prefix |
+|---|---|
+| `Sources/Pinpoint/AppDelegate.swift` | `7e10fce6ac80be4e` |
+| `Sources/PinpointCore/StillCapturePublication.swift` | `2ce2eee122996795` |
+| `windows/src/Pinpoint.App/AppController.cs` | `ffa670ab062cd719` |
+| `windows/src/Pinpoint.Core/StillCapturePublication.cs` | `c32769eb926bef3a` |
+
+The [macOS](flows.md#still-publication) and [Windows](windows-graph.md#still-publication) diagrams trace the inspected implementation, not native desktop test results.
+
 ## What each diagram shows
 
 | File | Diagrams | Size |
 |---|---|---|
-| [`module-graph.md`](module-graph.md) | Target-level graph from `Package.swift`; file-level flowcharts for inside PinpointCore, inside the app, and app-to-core, each target drawn as a subgraph; a ledger with the symbol and line behind every edge | 3 + 17 + 19 + 29 nodes; 2 + 28 + 45 + 47 edges (120 file edges in total) |
-| [`type-graph.md`](type-graph.md) | Two class diagrams: capture data, editor and app ownership; AI providers (`LLMClient` and its four implementers), the edit agent and on-device analysis | 29 classes and 42 relationships; 30 classes and 37 relationships |
-| [`flows.md`](flows.md) | Five sequence diagrams: capture from hotkey to saved library entry; scrolling capture from pick to stitched image; agent edit from prompt to undoable markup; ChatGPT sign-in with loopback callback through the first model request; screen recording from pick to imported video | 10, 7, 7, 10 and 9 participants |
-| [`windows-graph.md`](windows-graph.md) | The Windows app in `windows/`: project-level graph, where the Windows adapters plug into the core's interfaces, file-level flowcharts inside `Pinpoint.App` and from the app into `Pinpoint.Core`, with an edge ledger; sequence diagrams for capture, scrolling capture and the shared agent loop | 3 + 11 + 16 + 29 nodes; 2 + 7 + 41 + 44 edges; 9, 5 and 5 participants |
+| [`module-graph.md`](module-graph.md) | Target-level graph from `Package.swift`; file-level flowcharts for inside PinpointCore, inside the app, and app-to-core, each target drawn as a subgraph; a ledger with the symbol and line behind every edge | 3 + 20 + 21 + 34 nodes; 2 + 31 + 50 + 57 edges |
+| [`type-graph.md`](type-graph.md) | Two class diagrams: capture data, editor and app ownership; AI providers (`LLMClient` and its four implementers), the edit agent and on-device analysis | 30 classes and 44 relationships; 30 classes and 37 relationships |
+| [`flows.md`](flows.md) | Capture and import publication, scrolling capture, agent edits, ChatGPT sign-in, screen recording and recording handoff | Six sequence diagrams and one publication flowchart |
+| [`windows-graph.md`](windows-graph.md) | The Windows app in `windows/`: project-level graph, where the Windows adapters plug into the core's interfaces, file-level flowcharts inside `Pinpoint.App` and from the app into `Pinpoint.Core`, with an edge ledger; diagrams for capture and import publication, scrolling capture, the agent loop, recording and launch housekeeping | Five flowcharts and five sequence diagrams |
 
-The file graph is split into three flowcharts because one diagram with all 36 files and 120 edges is unreadable. The class graph is split in two for the same reason.
+The file graph is split into three flowcharts so each dependency view stays readable. The class graph is split in two for the same reason.
 
 ## How it was derived
 

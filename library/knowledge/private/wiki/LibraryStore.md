@@ -107,7 +107,7 @@ Internal: `func writeThumb(_ image: CGImage, id: UUID) throws` and `static func 
 
 ## Called by
 
-- [[AppDelegate]] owns the single instance (`library`) and calls `create`, `meta`, `writeMeta`, `videoURL` (`Sources/Pinpoint/AppDelegate.swift:15`, `:323`, `:347`, `:406-431`, `:475`).
+- [[AppDelegate]] owns the single instance (`library`) and calls `create`, `meta`, `writeMeta`, `videoURL` (`Sources/Pinpoint/AppDelegate.swift:15`, `:341`, `:381`, `:434`, `:461`).
 - [[ScreenRecorder]] `RecordingController.finish` calls `createRecording` (`Sources/Pinpoint/ScreenRecorder.swift:182-183`) and uses `LibraryError` for its own messages (`:196`, `:198`).
 - [[RecordingHandoffBuilder]] calls `meta`, `videoURL`, `folder`, `handoffFolder` and `handoffMarkdownURL` (`Sources/Pinpoint/RecordingHandoffBuilder.swift:34`, `:43`, `:48-49`, `:71`).
 - [[Workspace]] `open(id:)` (including `videoURL`), `saveCurrent()`, `closeIfDeleted()` (`Sources/Pinpoint/MainWindow.swift:32-51`).
