@@ -47,7 +47,7 @@ final class HotKeyCenter {
 
 ## Called by
 
-- [[AppDelegate]] `applicationDidFinishLaunching` registers ids 1 to 8, all with Control-Shift: 1 area, 2 window, 3 full screen, 4 library (L), 5 all screens, 6 scrolling capture, 7 record area or window, 8 record full screen (`Sources/Pinpoint/AppDelegate.swift:46-54`).
+- [[AppDelegate]] `applicationDidFinishLaunching` registers ids 1 to 8, all with Control-Shift: 1 area, 2 window, 3 full screen, 4 library (L), 5 all screens, 6 scrolling capture, 7 record area or window, 8 record full screen (`Sources/Pinpoint/AppDelegate.swift:48-56`).
 
 ## Windows
 

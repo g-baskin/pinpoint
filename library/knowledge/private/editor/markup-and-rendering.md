@@ -143,6 +143,8 @@ Crop is a non-destructive rectangle in image pixels stored on the model and in `
 
 ### Save, copy and export
 
+These are manual editor actions. They are separate from [protected still publication](../capture/capture-pipeline.md#after-a-still-capture-or-import), which saves its initial black-box masks before any automatic copy. The editor still opens the original as its base with the saved masks as editable markup.
+
 | Action | What it does |
 |---|---|
 | `save()` (Command+S) | Copies markup and crop into `meta`, calls `LibraryStore.save` with the flattened image (writes `rendered.png`, the thumbnail and `meta.json`), clears `dirty`, posts `pinpointLibraryChanged` |

@@ -31,7 +31,7 @@ Arrow meanings, using Mermaid class notation:
 
 ## Diagram 1: capture data, editor and app ownership
 
-The app delegate owns the single `LibraryStore` and the `Workspace`, which in turn owns the library list model and at most one open `EditorModel`. The editor copies a capture's annotations out of `CaptureMeta`, edits them with an undo stack, and writes them back on save. A scrolling capture is a short-lived `ScrollCaptureSession` the delegate holds while it runs, which feeds frames to a core `ScrollStitcher`. A screen recording is driven by one long-lived `RecordingController` (macOS 15 and later), which owns at most one `ScreenRecorder` at a time and imports the finished file into the same `LibraryStore`. 29 classes, 42 relationships.
+The app delegate owns the single `LibraryStore` and the `Workspace`, which in turn owns the library list model and at most one open `EditorModel`. The editor copies a capture's annotations out of `CaptureMeta`, edits them with an undo stack, and writes them back on save. A scrolling capture is a short-lived `ScrollCaptureSession` the delegate holds while it runs, which feeds frames to a core `ScrollStitcher`. A screen recording is driven by one long-lived `RecordingController` (macOS 15 and later), which owns at most one `ScreenRecorder` at a time and imports the finished file into the same `LibraryStore`. 30 classes, 44 relationships.
 
 ```mermaid
 classDiagram
@@ -49,7 +49,15 @@ classDiagram
         -updateRecordingUI()
         -startScrolling(rect, screen, app, frontRunning)
         -finishCapture(image, app)
-        -postProcess(meta, image)
+        -publishStill(image, name, app, protect, copy, terms)
+        -postProcess(meta, image, publication)
+    }
+    class StillCapturePublication {
+        +isProtected: Bool
+        +annotations: Annotation[]
+        +image: CGImage?
+        +prepare(original, protect, copyRequested, terms, scan, render)
+        +needsReview(copied) Bool
     }
     class Workspace {
         +store: LibraryStore
@@ -273,6 +281,8 @@ classDiagram
     AppDelegate o-- MainWindowController : mainWindow
     AppDelegate o-- SelectionOverlay : overlays
     AppDelegate ..> CaptureService : capture()
+    AppDelegate ..> StillCapturePublication : publishStill()
+    StillCapturePublication *-- Annotation : masks
     MainWindowController --> Workspace : ws
     Workspace --> LibraryStore : store
     Workspace *-- LibraryModel : library
@@ -312,11 +322,11 @@ classDiagram
     LibraryStore ..> RecordingGeometry : placeholderPoster
 ```
 
-Sources: `AppDelegate` at `Sources/Pinpoint/AppDelegate.swift:11-39`; `Workspace` and `MainWindowController` at `Sources/Pinpoint/MainWindow.swift:7-13` and `:439-440`; `LibraryModel` at `Sources/Pinpoint/LibraryView.swift:6-8`; `EditorModel`, `Tool`, `LogEntry` at `Sources/Pinpoint/EditorModel.swift:6-70` and `:127-134`; `CanvasView` and `ZoomController` at `Sources/Pinpoint/CanvasView.swift:7-8` and `:293`; `QuickStyle` at `Sources/Pinpoint/QuickStyles.swift:5-7`; `SelectionResult` and `SelectionOverlay` at `Sources/Pinpoint/SelectionOverlay.swift:4-17`; `ScrollCaptureSession` at `Sources/Pinpoint/ScrollCaptureSession.swift:8-31`; `ScrollStitcher` and its nested `Step` and `Options` at `Sources/PinpointCore/ScrollStitcher.swift:6-46`; `WindowInfo` and `CaptureService` at `Sources/Pinpoint/CaptureService.swift:6-26`, `RecordTarget` and `recordingSetup` at `CaptureService.swift:148-208`; `CaptureMeta` and `LibraryStore` at `Sources/PinpointCore/Library.swift:6-42`, `createRecording`, `videoURL` and `shareURL` at `Library.swift:106-163`; `ScreenRecorder` at `Sources/Pinpoint/ScreenRecorder.swift:9-65`; `RecordingController` and its nested `State` at `ScreenRecorder.swift:70-93`; `Countdown` at `Sources/Pinpoint/Countdown.swift:5-45`; `RecordingGeometry` at `Sources/PinpointCore/Recording.swift:5-63`; `RGBA`, `AnnotationKind`, `Annotation` at `Sources/PinpointCore/Annotation.swift:5-58`; `Analysis` at `Sources/PinpointCore/Analyzer.swift:11-13`.
+Sources: `AppDelegate` at `Sources/Pinpoint/AppDelegate.swift:11-41`, publication use at `:320-359`; `StillCapturePublication` at `Sources/PinpointCore/StillCapturePublication.swift:4-58`; `Workspace` and `MainWindowController` at `Sources/Pinpoint/MainWindow.swift:7-13` and `:439-440`; `LibraryModel` at `Sources/Pinpoint/LibraryView.swift:6-8`; `EditorModel`, `Tool`, `LogEntry` at `Sources/Pinpoint/EditorModel.swift:6-70` and `:127-134`; `CanvasView` and `ZoomController` at `Sources/Pinpoint/CanvasView.swift:7-8` and `:293`; `QuickStyle` at `Sources/Pinpoint/QuickStyles.swift:5-7`; `SelectionResult` and `SelectionOverlay` at `Sources/Pinpoint/SelectionOverlay.swift:4-17`; `ScrollCaptureSession` at `Sources/Pinpoint/ScrollCaptureSession.swift:8-31`; `ScrollStitcher` and its nested `Step` and `Options` at `Sources/PinpointCore/ScrollStitcher.swift:6-46`; `WindowInfo` and `CaptureService` at `Sources/Pinpoint/CaptureService.swift:6-26`, `RecordTarget` and `recordingSetup` at `CaptureService.swift:148-208`; `CaptureMeta` and `LibraryStore` at `Sources/PinpointCore/Library.swift:6-42`, `createRecording`, `videoURL` and `shareURL` at `Library.swift:106-163`; `ScreenRecorder` at `Sources/Pinpoint/ScreenRecorder.swift:9-65`; `RecordingController` and its nested `State` at `ScreenRecorder.swift:70-93`; `Countdown` at `Sources/Pinpoint/Countdown.swift:5-45`; `RecordingGeometry` at `Sources/PinpointCore/Recording.swift:5-63`; `RGBA`, `AnnotationKind`, `Annotation` at `Sources/PinpointCore/Annotation.swift:5-58`; `Analysis` at `Sources/PinpointCore/Analyzer.swift:11-13`.
 
 `Tool` is an app-side editor tool, not part of the stored format. Its `kind` property maps to `AnnotationKind` by raw value (`EditorModel.swift:34`), so `select`, `crop` map to `nil` and every other tool maps to the kind with the same name. `CaptureMeta` is what `LibraryStore` encodes to `meta.json` (`Library.swift:78-81`); the editor's undo stack holds `([Annotation], CGRect?)` pairs (`EditorModel.swift:132-133`) and is never persisted. `Step` is `ScrollStitcher.Step`, nested in the stitcher; `ScrollStitcher` is `@unchecked Sendable` so the session can call `add` from a detached task, and only one task calls it at a time (`ScrollCaptureSession.swift:55-60`).
 
-The recording types need macOS 15, and a stored property can't carry an availability check, so `AppDelegate` keeps the controller in `recordingBox: AnyObject?` and casts it back through a computed `recorder` property that creates it on first use (`AppDelegate.swift:23-39`). The controller's callbacks (`onChange`, `onImported`, `onNotice`, `onError`) point back at the delegate, which redraws the menu bar item and shows alerts; those closures are not drawn as arrows. `State` is `RecordingController.State`, the state machine described in [`../capture/capture-pipeline.md`](../capture/capture-pipeline.md#screen-recording). `RecordTarget` is `CaptureService.RecordTarget`, nested in the service; its `window` case carries a `WindowInfo`. `ScreenRecorder` is `@unchecked Sendable` because ScreenCaptureKit calls it on its own queues; every callback hops to the main actor before it touches the controller (`ScreenRecorder.swift:48-64`). `CaptureMeta.video` is optional, so `meta.json` files written before recordings existed still decode; `isRecording` is true when it is set (`Library.swift:21`, `:32`). `CaptureDelay`, the list of countdown lengths in `Recording.swift:44-51`, is a stateless helper and is left out.
+The recording types need macOS 15, and a stored property can't carry an availability check, so `AppDelegate` keeps the controller in `recordingBox: AnyObject?` and casts it back through a computed `recorder` property that creates it on first use (`AppDelegate.swift:24-41`). The controller's callbacks (`onChange`, `onImported`, `onNotice`, `onError`) point back at the delegate, which redraws the menu bar item and shows alerts; those closures are not drawn as arrows. `State` is `RecordingController.State`, the state machine described in [`../capture/capture-pipeline.md`](../capture/capture-pipeline.md#screen-recording). `RecordTarget` is `CaptureService.RecordTarget`, nested in the service; its `window` case carries a `WindowInfo`. `ScreenRecorder` is `@unchecked Sendable` because ScreenCaptureKit calls it on its own queues; every callback hops to the main actor before it touches the controller (`ScreenRecorder.swift:48-64`). `CaptureMeta.video` is optional, so `meta.json` files written before recordings existed still decode; `isRecording` is true when it is set (`Library.swift:21`, `:32`). `CaptureDelay`, the list of countdown lengths in `Recording.swift:44-51`, is a stateless helper and is left out.
 
 ## Diagram 2: AI providers, the edit agent and analysis
 
@@ -462,6 +472,7 @@ classDiagram
     class Analyzer {
         <<enumeration>>
         +analyze(image, faces, customTerms) Analysis
+        +analyzeForPublication(image, customTerms) Analysis
         +redactions(regions, style, imageSize) Annotation[]
     }
     class Analysis {
@@ -523,13 +534,15 @@ classDiagram
     ChatMessage *-- ChatPart : parts
     ChatResponse *-- ChatPart : parts
     ChatPart ..> JSONValue : toolUse input
-    Analyzer ..> Analysis : analyze
+    Analyzer ..> Analysis : analyze / analyzeForPublication
     Analysis *-- OCRLine : lines
     Analysis *-- SensitiveRegion : sensitive
     SensitiveRegion --> SensitiveKind : kind
 ```
 
-Sources: `LLMClient`, `AnthropicClient`, `OpenAICompatibleClient` at `Sources/PinpointCore/LLM.swift:51-60`, `:77-81`, `:139-143`; chat types at `LLM.swift:5-43`; `ProviderKind` and `ProviderSettings.makeClient` at `LLM.swift:222-293`; `ChatGPTCredentials`, `ChatGPTOAuth`, `ChatGPTAccount`, `LoopbackListener`, `ChatGPTPlanClient`, `ModelPicker` at `Sources/PinpointCore/ChatGPTPlan.swift:9`, `:19`, `:107`, `:253`, `:353-358`, `:499`; `ChatGPTAccount.autoModel` at `ChatGPTPlan.swift:564-568`; `CodexClient` at `Sources/PinpointCore/CodexClient.swift:6-9`; `Keychain` and `Assistants` at `Sources/PinpointCore/Assistants.swift:155` and `:6-8`; `AgentState`, `AgentToolbox`, `EditAgent` at `Sources/PinpointCore/Agent.swift:5-44` and `:205-209`; `Analysis`, `OCRLine`, `Analyzer` at `Sources/PinpointCore/Analyzer.swift:5-20` and `:71`; `SensitiveKind`, `SensitiveRegion` at `Sources/PinpointCore/Sensitive.swift:4-27`; `AppSettings` at `Sources/Pinpoint/AppSettings.swift:6-11` and `:84-90`.
+Sources: `LLMClient`, `AnthropicClient`, `OpenAICompatibleClient` at `Sources/PinpointCore/LLM.swift:51-60`, `:77-81`, `:139-143`; chat types at `LLM.swift:5-43`; `ProviderKind` and `ProviderSettings.makeClient` at `LLM.swift:222-293`; `ChatGPTCredentials`, `ChatGPTOAuth`, `ChatGPTAccount`, `LoopbackListener`, `ChatGPTPlanClient`, `ModelPicker` at `Sources/PinpointCore/ChatGPTPlan.swift:9`, `:19`, `:107`, `:253`, `:353-358`, `:499`; `ChatGPTAccount.autoModel` at `ChatGPTPlan.swift:564-568`; `CodexClient` at `Sources/PinpointCore/CodexClient.swift:6-9`; `Keychain` and `Assistants` at `Sources/PinpointCore/Assistants.swift:155` and `:6-8`; `AgentState`, `AgentToolbox`, `EditAgent` at `Sources/PinpointCore/Agent.swift:5-44` and `:205-209`; `Analysis`, `OCRLine`, `Analyzer` at `Sources/PinpointCore/Analyzer.swift:5-50`, `:103-122`; `SensitiveKind`, `SensitiveRegion` at `Sources/PinpointCore/Sensitive.swift:4-27`; `AppSettings` at `Sources/Pinpoint/AppSettings.swift:6-11` and `:84-90`.
+
+For tall images, `analyzeForPublication` keeps every OCR line and sensitive region from overlapping strips, including faces. Regular `analyze` still deduplicates by keeping only boxes whose vertical midpoint belongs to the scanning strip (`Analyzer.swift:20-50`). The protected still scan calls `analyzeForPublication` from `AppDelegate.publishStill` (`Sources/Pinpoint/AppDelegate.swift:334-340`).
 
 Two details the diagram cannot show on its own. First, `AppSettings.makeClient(fast:)` skips `ProviderSettings` for one case: with ChatGPT on Auto it builds `ChatGPTPlanClient(model: ModelPicker.autoFast)` directly (`AppSettings.swift:85-88`). Second, `AgentToolbox` is "pure (no network)" per its doc comment (`Agent.swift:16`); it never touches `LLMClient`, which is why it is unit-tested directly.
 

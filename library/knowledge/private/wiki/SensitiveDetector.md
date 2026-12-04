@@ -60,7 +60,7 @@ Internal: `static let patterns: [(SensitiveKind, NSRegularExpression)]` (`Sensit
 
 ## Called by
 
-- [[Analyzer]] `analyze` per OCR line, with custom terms, and `suggestedName` to avoid naming a capture after sensitive text (`Sources/PinpointCore/Analyzer.swift:43`, `:86`). Custom terms come from [[AppSettings]] `redactTerms` via [[EditorModel]] (`Sources/Pinpoint/EditorModel.swift:273-275`).
+- [[Analyzer]] `analyze` per OCR line, with custom terms, and `suggestedName` to avoid naming a capture after sensitive text (`Sources/PinpointCore/Analyzer.swift:75`, `:118`). Custom terms come from [[AppSettings]] `redactTerms` via [[EditorModel]] (`Sources/Pinpoint/EditorModel.swift:273-275`).
 
 ## Windows
 

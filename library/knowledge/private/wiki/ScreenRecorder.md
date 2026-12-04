@@ -105,7 +105,7 @@ final class RecordingController {
 
 ## Called by
 
-- [[AppDelegate]] creates one lazily in `recorder` (stored as `AnyObject` because stored properties can't be availability-gated), wires its callbacks, starts it from `startRecording`, stops it from the record shortcut or the Stop Recording item, and calls `stopForQuit` from `applicationShouldTerminate` (`Sources/Pinpoint/AppDelegate.swift:23-39`, `:61-67`, `:179-181`, `:326-331`).
+- [[AppDelegate]] creates one lazily in `recorder` (stored as `AnyObject` because stored properties can't be availability-gated), wires its callbacks, starts it from `startRecording`, stops it from the record shortcut or the Stop Recording item, and calls `stopForQuit` from `applicationShouldTerminate` (`Sources/Pinpoint/AppDelegate.swift:24-41`, `:64-69`, `:186-188`, `:210-216`, `:371-376`).
 
 ## Windows
 

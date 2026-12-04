@@ -6,13 +6,13 @@ kind: class
 entity_type: class
 target: Pinpoint.App
 path: "windows/src/Pinpoint.App/AppController.cs"
-lines: "10-662"
+lines: "10-695"
 language: csharp
 status: developing
 partial_scan: false
-last_commit_hash: "a76463e"
+last_commit_hash: "401443a"
 created: 2026-11-29
-updated: 2026-12-01
+updated: 2026-12-04
 depends_on:
   - "[[LibraryStore]]"
   - "[[Workspace]]"
@@ -25,6 +25,7 @@ depends_on:
   - "[[Analyzer]]"
   - "[[Assistants]]"
   - "[[EditorModel]]"
+  - "[[ImageFiles]]"
   - "[[RecordingController]]"
   - "[[RecordingHandoffBuilder]]"
   - "[[Countdown]]"
@@ -45,6 +46,9 @@ related:
 ---
 
 # AppController
+
+> [!contradiction]
+> Still capture now prepares and saves solid redactions before any automatic copy when protection is on, rather than blurring after the editor opens. `PostProcess` is now private and skips AI naming for protected stills. See the [prior behavior](#prior-still-capture-behavior) and the [contradiction report](meta/2026-12-04-contradiction-report.md) (`AppController.cs:313-368`, `:453-489`).
 
 ## Purpose
 
@@ -69,11 +73,10 @@ internal sealed class AppController : IDisposable
     public void Quit();
     public void SaveRecordingForSessionEnd();
     public async void Capture(CaptureMode mode);
-    public void PostProcess(CaptureMeta meta, PixelImage image);
     public void ShowMain(Workspace.Mode? mode = null);
     public void ShowLibrary();
     public void ShowSettings();
-    public void OpenImage();
+    public async void OpenImage();
     public void Notify(string title, string text, Action? onClick = null);
     public const string IconUri; // pack://application:,,,/Pinpoint;component/Assets/Pinpoint.ico
 }
@@ -82,24 +85,25 @@ internal sealed class AppController : IDisposable
 ## Behaviour
 
 - `Program.Main` allows one running copy: a second launch signals the first to show its window and exits (`windows/src/Pinpoint.App/Program.cs:14-21`, `:47-53`). It installs [[WicCodec]] and the WPF text measurer, turns on the log file and reports unhandled errors (`Program.cs:23-35`). When Windows signs out or shuts down, its `SessionEnding` handler saves the open capture and calls `SaveRecordingForSessionEnd` (`Program.cs:41-45`).
-- `Start` sets up the tray icon and menu, creates the [[RecordingController]] (imported, notice and error callbacks) and registers Ctrl+Shift+1 to 5 (area, window, screen, all screens, scrolling), Ctrl+Shift+6 (record area or window), Ctrl+Shift+7 (record full screen) and Ctrl+Shift+L (library). Shortcuts another app owns are reported in a notification, then the main window opens. It also runs `RecordingController.CleanUpOldTempFolders` on a background thread to clear temp folders left by recordings that never finished (`AppController.cs:50-93`).
-- The tray menu has a bold Stop Recording item (shown only while recording or saving, reading "Saving Recording…" while saving), Record Area or Window, Record Full Screen, a checked Record Microphone toggle and a Capture Delay submenu with one checked item per `CaptureDelay` option. The checks follow [[AppSettings]] changes, including ones made in Settings (`AppController.cs:63-68`, `:113-149`, `:152-156`).
-- `Start` also hands the Start menu setting to `WindowsIntegration.Sync` on a background thread, and again whenever `StartMenuShortcut` changes, so the shortcut follows the setting and both it and the startup entry follow a moved folder (`AppController.cs:66-69`, `:95-99`). See [[WindowsIntegration]].
-- Tray balloons: `Notify` stores what a click should do in `_balloonAction`, and `BalloonTipClicked` runs it. By default that opens the latest capture, as before; the update balloon passes its own action that opens the release page (`AppController.cs:73`, `:632-644`).
-- Update notice: `StartUpdateChecks` starts a timer whose first tick is 30 seconds after launch and later ticks every 6 hours. Each tick calls `CheckForUpdates(userAsked: false)`, which returns unless `CheckForUpdates` is on and [[UpdateCheck]] says a day has passed since `LastUpdateCheck`. A newer release shows one balloon per version (tracked in `NotifiedUpdateVersion`) and a bold "Update Available: x.y.z…" tray item; failures are only logged. The "Check for Updates…" tray item always checks and answers in a message box: the newer version with an offer to open the download page, "You're up to date", a note that a 0.0.0 build is a development build, or the error. Release pages open only if `UpdateCheck.IsAllowedPage` accepts them, otherwise the releases page (`AppController.cs:141-144`, `:550-617`). Turning `CheckForUpdates` on in Settings runs a due check at once (`AppController.cs:67`).
+- `Start` sets up the tray icon and menu, creates the [[RecordingController]] (imported, notice and error callbacks) and registers Ctrl+Shift+1 to 5 (area, window, screen, all screens, scrolling), Ctrl+Shift+6 (record area or window), Ctrl+Shift+7 (record full screen) and Ctrl+Shift+L (library). Shortcuts another app owns are reported in a notification, then the main window opens. It also runs `RecordingController.CleanUpOldTempFolders` on a background thread to clear temp folders left by recordings that never finished (`AppController.cs:51-94`).
+- The tray menu has a bold Stop Recording item (shown only while recording or saving, reading "Saving Recording…" while saving), Record Area or Window, Record Full Screen, a checked Record Microphone toggle and a Capture Delay submenu with one checked item per `CaptureDelay` option. The checks follow [[AppSettings]] changes, including ones made in Settings (`AppController.cs:64-69`, `:114-150`, `:153-157`).
+- `Start` also hands the Start menu setting to `WindowsIntegration.Sync` on a background thread, and again whenever `StartMenuShortcut` changes, so the shortcut follows the setting and both it and the startup entry follow a moved folder (`AppController.cs:67-70`, `:96-100`). See [[WindowsIntegration]].
+- Tray balloons: `Notify` stores what a click should do in `_balloonAction`, and `BalloonTipClicked` runs it. By default that opens the latest capture, as before; the update balloon passes its own action that opens the release page (`AppController.cs:74`, `:665-676`).
+- Update notice: `StartUpdateChecks` starts a timer whose first tick is 30 seconds after launch and later ticks every 6 hours. Each tick calls `CheckForUpdates(userAsked: false)`, which returns unless `CheckForUpdates` is on and [[UpdateCheck]] says a day has passed since `LastUpdateCheck`. A newer release shows one balloon per version (tracked in `NotifiedUpdateVersion`) and a bold "Update Available: x.y.z…" tray item; failures are only logged. The "Check for Updates…" tray item always checks and answers in a message box: the newer version with an offer to open the download page, "You're up to date", a note that a 0.0.0 build is a development build, or the error. Release pages open only if `UpdateCheck.IsAllowedPage` accepts them, otherwise the releases page (`AppController.cs:142-145`, `:582-649`). Turning `CheckForUpdates` on in Settings runs a due check at once (`AppController.cs:68`).
 - The tray icon and the main window icon load from `IconUri`, the `Pinpoint;component` pack form, which also resolves when another assembly (the UI tests) is the entry point.
-- `Quit` (the Quit Pinpoint item) saves a recording in progress first: while a recording is held or counting down it calls `RecordingController.StopForQuit` and shuts down when that finishes; otherwise it cancels any countdown and shuts down. `StopForQuit` waits for the whole save with no time limit (`AppController.cs:161-172`).
-- `SaveRecordingForSessionEnd` asks the [[RecordingController]] to save a recording in progress right away with `SaveForSessionEnd`, since the `SessionEnding` handler can't wait (`AppController.cs:158-159`).
-- `Capture` first cancels a running [[Countdown]] and starts nothing when one is running. A record shortcut stops a recording in progress and is ignored while a recording is starting or finishing (`AppController.cs:177-186`). During a scrolling capture, Ctrl+Shift+5 means Done and other captures wait.
-- Record Full Screen starts a recording of the display under the mouse at once. Screenshots count down `CaptureDelay` before the screen is grabbed; recordings count down after the area is picked, inside the controller (`AppController.cs:196-199`).
-- Full and all-screen screenshots use `ScreenCapture.Screenshot` and `ScreenshotAll`, which add the pointer when "Show the pointer in screenshots" is on. For other modes it freezes every display and shows a [[SelectionOverlay]] on each, giving focus to the one under the mouse; the record-area picker freezes without the pointer and passes `recording: true` (`AppController.cs:200-217`).
-- A record-area pick of the whole frozen display records the screen, any other region records that area, and a window records that window, named after its owning app when known (`AppController.cs:231-246`).
-- `RecordingImported` notes the new capture, opens the video in the default player when "open editor after capture" is on (else notifies "Recording saved"), runs `PostProcess` on the poster and starts a [[RecordingHandoffBuilder]] build (`AppController.cs:350-358`).
-- While recording or saving, `UpdateRecordingUI` swaps the tray icon for a drawn red dot and sets the tray tooltip to "Pinpoint is recording m:ss" each second, or "Pinpoint is saving the recording" (`AppController.cs:369-406`, `:408-423`).
-- Window mode captures the window itself, including covered parts; area mode crops the frozen screen (`AppController.cs:255-258`).
-- `Finish` saves to the library, optionally copies, then opens the editor (with optional auto-redact once analysis is ready) or shows a notification (`AppController.cs:312-341`, `:485-490`).
-- `PostProcess` runs OCR with [[WindowsVision]] (no faces) for search and an offline name, then the optional AI name and tags. For a recording an OCR name gets the prefix "Recording: ", and when OCR finds nothing better the given name stays. It won't overwrite a name or tags the user changed in the open editor meanwhile (`AppController.cs:425-483`).
-- `OpenImage` imports one or more image files into the library.
+- `Quit` (the Quit Pinpoint item) saves a recording in progress first: while a recording is held or counting down it calls `RecordingController.StopForQuit` and shuts down when that finishes; otherwise it cancels any countdown and shuts down. `StopForQuit` waits for the whole save with no time limit (`AppController.cs:162-173`).
+- `SaveRecordingForSessionEnd` asks the [[RecordingController]] to save a recording in progress right away with `SaveForSessionEnd`, since the `SessionEnding` handler can't wait (`AppController.cs:159-160`).
+- `Capture` first cancels a running [[Countdown]] and starts nothing when one is running. A record shortcut stops a recording in progress and is ignored while a recording is starting or finishing (`AppController.cs:178-189`). During a scrolling capture, Ctrl+Shift+5 means Done and other captures wait.
+- Record Full Screen starts a recording of the display under the mouse at once. Screenshots count down `CaptureDelay` before the screen is grabbed; recordings count down after the area is picked, inside the controller (`AppController.cs:197-200`).
+- Full and all-screen screenshots use `ScreenCapture.Screenshot` and `ScreenshotAll`, which add the pointer when "Show the pointer in screenshots" is on. For other modes it freezes every display and shows a [[SelectionOverlay]] on each, giving focus to the one under the mouse; the record-area picker freezes without the pointer and passes `recording: true` (`AppController.cs:201-218`).
+- A record-area pick of the whole frozen display records the screen, any other region records that area, and a window records that window, named after its owning app when known (`AppController.cs:232-247`).
+- `RecordingImported` notes the new capture, opens the video in the default player when "open editor after capture" is on (else notifies "Recording saved"), runs `PostProcess` on the poster without still-image protection and starts a [[RecordingHandoffBuilder]] build (`AppController.cs:377-385`).
+- While recording or saving, `UpdateRecordingUI` swaps the tray icon for a drawn red dot and sets the tray tooltip to "Pinpoint is recording m:ss" each second, or "Pinpoint is saving the recording" (`AppController.cs:396-433`, `:435-449`).
+- Window mode captures the window itself, including covered parts; area mode crops the frozen screen (`AppController.cs:255-260`).
+- `Finish` keeps the capture guard set until it returns. It awaits `PublishStill`, opens the editor if requested or if review is needed, and uses a review balloon linked to that capture when a protected still needs review. Without review or editor opening, the standard capture balloon reports whether copying actually succeeded (`AppController.cs:313-335`, `:365-368`).
+- `PublishStill` keeps the original in [[LibraryStore]]. When auto-redact is on, `StillCapturePublication` uses `Analyzer.AnalyzeForPublication` with [[WindowsVision]] and custom terms. It requires available face scanning, readable OCR, a sensitive match and a valid, flattened image with solid redactions. The actor saves the annotations and render before any requested clipboard copy through `Bitmaps.CopyToClipboard`; invalid preparation, failed render persistence or a failed requested copy routes a protected still to review, never to an original-image copy. With protection off, a requested copy uses the original. It then raises `LibraryChanged` and starts `PostProcess` (`AppController.cs:337-362`; `windows/src/Pinpoint.Core/Analyzer.cs:30-34`; `windows/src/Pinpoint.Core/StillCapturePublication.cs:13-64`).
+- Private `PostProcess` still runs OCR with [[WindowsVision]] (no faces) on the original for local search and an offline name. Only unprotected images can use optional AI naming and tagging; protected stills skip it even after a successful redaction. For a recording an OCR name gets the prefix "Recording: ", and when OCR finds nothing better the given name stays. The metadata merge preserves edits made meanwhile (`AppController.cs:453-513`).
+- `OpenImage` prevents overlapping imports and uses `PublishStill` for each readable file with the same protection setting and custom terms but no automatic clipboard copy. It opens imported images, returns to the last image that needs review and shows one review balloon, and reports unreadable or failed imports together (`AppController.cs:545-578`).
 
 ## Called by
 
@@ -112,5 +116,13 @@ internal sealed class AppController : IDisposable
 
 ## Sources
 
-- `windows/src/Pinpoint.App/AppController.cs` (lines 10-662)
+- `windows/src/Pinpoint.App/AppController.cs` (lines 10-695)
+- `windows/src/Pinpoint.Core/StillCapturePublication.cs` (lines 13-66)
 - `windows/src/Pinpoint.App/Program.cs` (lines 7-56)
+
+## Prior still-capture behavior
+
+> [!stale]
+> Historical only. The active behavior above supersedes this path in the approved `dev` working tree; these source ranges refer to baseline commit `d25f4f9`.
+>
+> `Finish` saved and optionally copied the original, then opened the editor or showed a notification. Only the editor path called `AutoRedactWhenReady`, which blurred immediately if analysis existed or subscribed to `AnalysisReady` once (`windows/src/Pinpoint.App/AppController.cs:312-341`, `:485-490` at `d25f4f9`). `PostProcess(CaptureMeta, PixelImage)` was public, and `OpenImage` saved and opened the original synchronously without still-image protection (`:425-483`, `:522-545` at `d25f4f9`).

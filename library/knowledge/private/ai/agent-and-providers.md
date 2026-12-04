@@ -174,8 +174,10 @@ New items use the image-scaled default line width and font size and the editor's
 | Function | Input | Output | Used by |
 |---|---|---|---|
 | `summarize` | Image (1280 px max) and up to 6000 OCR characters | 2 to 4 sentences plus bullets | Assistant panel "Summarize"; saved to `CaptureMeta.summary` |
-| `nameAndTags` | Image (1024 px max), app name, up to 2000 OCR characters | JSON name (max 80 characters) and up to 8 lowercase tags; the prompt forbids secrets and personal data | Background naming after capture, Assistant panel "Name & tag", Library "Auto-name" |
+| `nameAndTags` | Image (1024 px max), app name, up to 2000 OCR characters | JSON name (max 80 characters) and up to 8 lowercase tags; the prompt forbids secrets and personal data | Background naming for unprotected stills and recording posters, Assistant panel "Name & tag", Library "Auto-name" |
 | `writeGuide` | Ordered `GuideStep`s (image 1024 px max, name, OCR) | Markdown with `{{image N}}` placeholders | Library "Make Guide"; see [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md) |
+
+When the on-device redaction setting protects a still capture or import, the controllers do not create an automatic naming client or call `nameAndTags` for that still. Offline OCR and naming still run locally. This does not disable explicit AI actions such as **Name & tag** or Library **Auto-name**, and it does not change recording poster naming. See [protected stills](../analysis/analysis-and-redaction.md#protected-stills-redaction-before-automatic-copy).
 
 The Assistant panel also has Auto-redact and Copy text, which are on-device and need no provider ([`../analysis/analysis-and-redaction.md`](../analysis/analysis-and-redaction.md)).
 
@@ -191,7 +193,7 @@ Provider choice, per-provider model and base URL live in UserDefaults; see [`../
 
 ## Windows
 
-All of this is shared logic on Windows: `windows/src/Pinpoint.Core` ports the provider clients (`LLM.cs`, `ChatGPTPlan.cs`, `CodexClient.cs`), the agent (`Agent.cs`) and the assistants (`Assistants.cs`), and `windows/tests/Pinpoint.Core.Tests/AgentAndProviderTests.cs` tests them. The protocol is the `ILLMClient` interface (`LLM.cs:44`), and `EditAgent.RunAsync` runs the same loop of up to 12 steps with the same seven `AgentToolbox` tools (`Agent.cs:15`, `222-227`). The editor applies the result the same way: one undo checkpoint if markup or crop changed (`windows/src/Pinpoint.App/EditorModel.cs:484-518`). Tool progress is streamed to the Assistant panel's log through a callback.
+All of this is shared logic on Windows: `windows/src/Pinpoint.Core` ports the provider clients (`LLM.cs`, `ChatGPTPlan.cs`, `CodexClient.cs`), the agent (`Agent.cs`) and the assistants (`Assistants.cs`), and `windows/tests/Pinpoint.Core.Tests/AgentAndProviderTests.cs` tests them. The protocol is the `ILLMClient` interface (`LLM.cs:44`), and `EditAgent.RunAsync` runs the same loop of up to 12 steps with the same seven `AgentToolbox` tools (`Agent.cs:15`, `222-227`). The editor applies the result the same way: one undo checkpoint if markup or crop changed (`windows/src/Pinpoint.App/EditorModel.cs:481-515`). Tool progress is streamed to the Assistant panel's log through a callback.
 
 What changes on Windows:
 

@@ -55,7 +55,7 @@ flowchart TD
 
 | Target | Key files | Role |
 |---|---|---|
-| `PinpointCore` | `Annotation.swift`, `Renderer.swift`, `Analyzer.swift`, `Sensitive.swift`, `UIRegionDetector.swift`, `LLM.swift`, `ChatGPTPlan.swift`, `CodexClient.swift`, `Agent.swift`, `Assistants.swift`, `Library.swift`, `Handoff.swift`, `ImageIO.swift`, `JSONValue.swift` | Pure logic and I/O, testable |
+| `PinpointCore` | `Annotation.swift`, `Renderer.swift`, `Analyzer.swift`, `StillCapturePublication.swift`, `Sensitive.swift`, `UIRegionDetector.swift`, `LLM.swift`, `ChatGPTPlan.swift`, `CodexClient.swift`, `Agent.swift`, `Assistants.swift`, `Library.swift`, `Handoff.swift`, `ImageIO.swift`, `JSONValue.swift` | Pure logic and I/O, testable |
 | `Pinpoint` | `main.swift`, `AppDelegate.swift`, `HotKeys.swift`, `CaptureService.swift`, `SelectionOverlay.swift`, `MainWindow.swift`, `EditorModel.swift`, `CanvasView.swift`, `EditorView.swift`, `LibraryView.swift`, `AppSettings.swift`, `SettingsView.swift`, dictation and note prompt files | Windows, capture, user input, settings |
 
 ---
@@ -64,7 +64,7 @@ flowchart TD
 
 `Sources/Pinpoint/main.swift` is six lines: it takes `NSApplication.shared`, creates an `AppDelegate` on the main actor, assigns it as the delegate and calls `app.run()`. There is no storyboard or SwiftUI `App` struct.
 
-`AppDelegate` (`Sources/Pinpoint/AppDelegate.swift`) owns the long-lived objects: a `LibraryStore` created at its default root, a lazily created `Workspace`, the main window controller, the settings window and the array of selection overlays used during a capture. It also keeps a `capturing` flag so a second capture request is ignored while one is in progress.
+`AppDelegate` (`Sources/Pinpoint/AppDelegate.swift`) owns the long-lived objects: a `LibraryStore` created at its default root, a lazily created `Workspace`, the main window controller, the settings window and the array of selection overlays used during a capture. It also keeps a `capturing` flag so a second capture request is ignored while one is in progress. Still captures and imports use `StillCapturePublication` to gate automatic copy and AI naming when auto-redact is enabled; see [the still-capture flow](../capture/capture-pipeline.md#after-a-still-capture-or-import).
 
 ```mermaid
 sequenceDiagram
@@ -198,7 +198,7 @@ The tray menu lists the five capture modes, Open Pinpoint, Open Image, Library, 
 
 ### Shortcuts
 
-Windows uses Ctrl where macOS uses Control: Ctrl+Shift+1 to 5 for the capture modes and Ctrl+Shift+L for the library (`AppController.cs:54-62`). If another app already owns one, `HotKeyCenter.Register` logs it and returns false, and the user is told to use the tray icon instead.
+Windows uses Ctrl where macOS uses Control: Ctrl+Shift+1 to 5 for the capture modes and Ctrl+Shift+L for the library (`AppController.cs:77-87`). If another app already owns one, `HotKeyCenter.Register` logs it and returns false, and the user is told to use the tray icon instead.
 
 ### Main window
 
@@ -212,7 +212,7 @@ The library root (`%USERPROFILE%\Pictures\Pinpoint`), `%LOCALAPPDATA%\Pinpoint\s
 
 There is no installer, so the app looks after its own place in Windows. At launch and when the setting changes, [[WindowsIntegration]] keeps `Pinpoint.lnk` in the user's Start menu Programs folder (on by default) and, if the user turned on "Open Pinpoint when you sign in", a `Pinpoint` value in the per-user Run key. Both are pointed at the running `Pinpoint.exe` again if its folder moved, and turning the shortcut off removes it only when it points at this copy. Nothing needs admin rights.
 
-[[UpdateCheck]] in the core is Pinpoint's only network call of its own: at most once a day it reads the latest release's version number from the GitHub API, with no credentials, and the app shows one balloon per newer version and a tray item linking to the release page. It never downloads or installs anything, and Settings > Windows turns it off (`windows/src/Pinpoint.Core/UpdateCheck.cs`, `AppController.cs:550-617`).
+[[UpdateCheck]] in the core is Pinpoint's only network call of its own: at most once a day it reads the latest release's version number from the GitHub API, with no credentials, and the app shows one balloon per newer version and a tray item linking to the release page. It never downloads or installs anything, and Settings > Windows turns it off (`windows/src/Pinpoint.Core/UpdateCheck.cs`, `AppController.cs:583-650`).
 
 ### Tests on Windows
 

@@ -22,6 +22,7 @@ internal sealed class AppController : IDisposable
     private readonly HotKeyCenter _hotKeys = new();
     private readonly List<SelectionOverlay> _overlays = [];
     private bool _capturing;
+    private bool _importingImages;
     private Guid? _lastCapture;
     private MainWindow? _main;
     private SettingsWindow? _settings;
@@ -311,34 +312,60 @@ internal sealed class AppController : IDisposable
 
     private async Task Finish(PixelImage image, string? app)
     {
-        _capturing = false;
-        var name = $"{(string.IsNullOrWhiteSpace(app) ? "Screen" : app)} {DateTime.Now:g}";
-        CaptureMeta meta;
-        try { meta = await Task.Run(() => Library.Create(image, name, app)); }
+        var settings = AppSettings.Shared;
+        bool openEditor = settings.OpenEditorAfterCapture, copy = settings.CopyAfterCapture;
+        try
+        {
+            var name = $"{(string.IsNullOrWhiteSpace(app) ? "Screen" : app)} {DateTime.Now:g}";
+            var (meta, review, copied) = await PublishStill(image, name, app, settings.AutoRedactOnCapture, copy, settings.RedactTerms);
+            _lastCapture = meta.Id;
+            if (openEditor || review)
+            {
+                Workspace.Open(meta, image);
+                ShowMain();
+            }
+            if (review) NotifyRedactionReview(meta.Id, copy);
+            else if (!openEditor) Notify("Captured", copied ? "Saved to your library and copied. Click to open it." : "Saved to your library. Click to open it.");
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             ShowError("Couldn't save the capture", e.Message);
-            return;
         }
-        _lastCapture = meta.Id;
-        LibraryChanged?.Invoke();
-        if (AppSettings.Shared.CopyAfterCapture)
-        {
-            try { Bitmaps.CopyToClipboard(image); }
-            catch (System.Runtime.InteropServices.COMException e)
-            {
-                PinpointLog.Capture.Error($"clipboard busy: {e.Message}");
-            }
-        }
-        if (AppSettings.Shared.OpenEditorAfterCapture)
-        {
-            var editor = Workspace.Open(meta, image);
-            ShowMain();
-            if (AppSettings.Shared.AutoRedactOnCapture) AutoRedactWhenReady(editor);
-        }
-        else Notify("Captured", AppSettings.Shared.CopyAfterCapture ? "Saved to your library and copied. Click to open it." : "Saved to your library. Click to open it.");
-        PostProcess(meta, image);
+        finally { _capturing = false; }
     }
+
+    private async Task<(CaptureMeta Meta, bool Review, bool Copied)> PublishStill(PixelImage image, string name, string? app,
+        bool protect, bool copy, IReadOnlyList<string> terms)
+    {
+        var (meta, publication, saveFailed) = await Task.Run(() =>
+        {
+            var publication = StillCapturePublication.Prepare(image, protect, copy, terms,
+                (pixels, words) => Analyzer.AnalyzeForPublication(Vision, pixels, words), StillCapturePublication.Flatten);
+            var original = Library.Create(image, name, app);
+            if (protect && publication.Image is { } rendered)
+            {
+                var marked = original with { Annotations = [.. publication.Annotations] };
+                try { Library.Save(marked, rendered); return (marked, publication, false); }
+                catch (Exception) { PinpointLog.Storage.Error("Couldn't save automatic redactions"); }
+                return (original, publication, true);
+            }
+            return (original, publication, false);
+        });
+        bool copied = false;
+        if (!saveFailed)
+        {
+            try { copied = publication.Copy(Bitmaps.CopyToClipboard); }
+            catch (Exception) { PinpointLog.Capture.Error("Couldn't write capture to clipboard"); }
+        }
+        LibraryChanged?.Invoke();
+        PostProcess(meta, image, publication);
+        return (meta, saveFailed || publication.NeedsReview(copied), copied);
+    }
+
+    private void NotifyRedactionReview(Guid id, bool copyRequested) =>
+        Notify(copyRequested ? "Capture not copied" : "Image needs redaction review",
+            "The original was kept in your library. Review the image in the editor before sharing.",
+            () => { Workspace.Open(id); ShowMain(); });
 
     // MARK: Recording
 
@@ -353,7 +380,7 @@ internal sealed class AppController : IDisposable
         LibraryChanged?.Invoke();
         if (AppSettings.Shared.OpenEditorAfterCapture && Library.VideoPath(meta.Id) is { } video) OpenInDefaultApp(video);
         else Notify("Recording saved", "Saved to your library. Click to open it.");
-        if (poster is not null) PostProcess(meta, poster);
+        if (poster is not null) PostProcess(meta, poster, StillCapturePublication.Unprotected(poster));
         _ = RecordingHandoffBuilder.Shared.Build(meta.Id, Library);
     }
 
@@ -423,11 +450,11 @@ internal sealed class AppController : IDisposable
     }
 
     /// <summary>Background: OCR for search and an offline name, then the optional AI name and tags.</summary>
-    public void PostProcess(CaptureMeta meta, PixelImage image)
+    private void PostProcess(CaptureMeta meta, PixelImage image, StillCapturePublication publication)
     {
         var settings = AppSettings.Shared;
         ILLMClient? client = null;
-        if (settings.AutoNameWithAI && settings.IsAIConfigured)
+        if (!publication.IsProtected && settings.AutoNameWithAI && settings.IsAIConfigured)
         {
             try { client = settings.MakeClient(fast: true); }
             catch (LLMException e) { PinpointLog.Ai.Error($"AI naming unavailable: {e.Message}"); }
@@ -450,8 +477,11 @@ internal sealed class AppController : IDisposable
             {
                 try
                 {
-                    var (n, tags) = await new Assistants(client).NameAndTagsAsync(image, m.OcrText, m.SourceApp);
-                    m.Name = n; m.Tags = tags; m.AiNamed = true;
+                    await publication.NameWithAIAsync(async allowedImage =>
+                    {
+                        var (n, tags) = await new Assistants(client).NameAndTagsAsync(allowedImage, m.OcrText, m.SourceApp);
+                        m.Name = n; m.Tags = tags; m.AiNamed = true;
+                    });
                 }
                 catch (Exception e) when (e is LLMException or System.Net.Http.HttpRequestException or TaskCanceledException)
                 {
@@ -480,13 +510,6 @@ internal sealed class AppController : IDisposable
                 LibraryChanged?.Invoke();
             });
         });
-    }
-
-    private static void AutoRedactWhenReady(EditorModel model)
-    {
-        if (model.Analysis is not null) { model.AutoRedact(AnnotationKind.Blur); return; }
-        void Once() { model.AnalysisReady -= Once; model.AutoRedact(AnnotationKind.Blur); }
-        model.AnalysisReady += Once;
     }
 
     // MARK: Windows
@@ -519,29 +542,39 @@ internal sealed class AppController : IDisposable
         _settings.Activate();
     }
 
-    public void OpenImage()
+    public async void OpenImage()
     {
+        if (_importingImages) return;
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
             Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.heic|All files|*.*",
             Multiselect = true,
         };
         if (dlg.ShowDialog(_main) != true) return;
-        var failed = new List<string>();
-        foreach (var path in dlg.FileNames)
+        _importingImages = true;
+        try
         {
-            if (ImageFiles.Load(path) is not { } img) { failed.Add($"{Path.GetFileName(path)}: not a readable image"); continue; }
-            try
+            bool protect = AppSettings.Shared.AutoRedactOnCapture;
+            var terms = AppSettings.Shared.RedactTerms;
+            var failed = new List<string>();
+            Guid? reviewTarget = null;
+            foreach (var path in dlg.FileNames)
             {
-                var meta = Library.Create(img, Path.GetFileNameWithoutExtension(path));
-                Workspace.Open(meta, img);
-                PostProcess(meta, img);
+                if (ImageFiles.Load(path) is not { } img) { failed.Add($"{Path.GetFileName(path)}: not a readable image"); continue; }
+                try
+                {
+                    var (meta, review, _) = await PublishStill(img, Path.GetFileNameWithoutExtension(path), null, protect, false, terms);
+                    Workspace.Open(meta, img);
+                    if (review) reviewTarget = meta.Id;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failed.Add($"{Path.GetFileName(path)}: {e.Message}"); }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failed.Add($"{Path.GetFileName(path)}: {e.Message}"); }
+            if (reviewTarget is { } id && Workspace.Editor?.Meta.Id != id) Workspace.Open(id);
+            ShowMain();
+            if (reviewTarget is { } reviewId) NotifyRedactionReview(reviewId, copyRequested: false);
+            if (failed.Count > 0) ShowError($"Couldn't open {(failed.Count == 1 ? "1 file" : $"{failed.Count} files")}", string.Join("\n", failed));
         }
-        LibraryChanged?.Invoke();
-        ShowMain();
-        if (failed.Count > 0) ShowError($"Couldn't open {(failed.Count == 1 ? "1 file" : $"{failed.Count} files")}", string.Join("\n", failed));
+        finally { _importingImages = false; }
     }
 
     // MARK: Updates

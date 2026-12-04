@@ -84,10 +84,10 @@ struct SettingsView: View {
             Section("After each capture") {
                 Toggle("Copy to clipboard", isOn: $settings.copyAfterCapture)
                 Toggle("Open in editor", isOn: $settings.openEditorAfterCapture)
-                Toggle("Auto-blur sensitive info (on-device)", isOn: $settings.autoRedactOnCapture)
+                Toggle("Redact sensitive info before automatic copy (on-device)", isOn: $settings.autoRedactOnCapture)
                 TextField("Always redact these words (comma separated, e.g. Storewren, Acme Corp)", text: $settings.customRedactTerms, axis: .vertical)
                     .lineLimit(1...3)
-                Text("Auto-redact covers emails, API keys & tokens, account / ad IDs (Meta act_…, pixel IDs, Stripe, Google Ads/Analytics), phone & card numbers, IP addresses, SSNs, faces, and these words.")
+                Text("Auto-redact covers emails, API keys & tokens, account / ad IDs (Meta act_…, pixel IDs, Stripe, Google Ads/Analytics), phone & card numbers, IP addresses, SSNs, faces, and these words. OCR can miss sensitive details even when it finds a match. Review copied images before sharing. If a copy is blocked, the original stays in your library and opens in the editor.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Name & tag with AI", isOn: $settings.autoNameWithAI)
             }

@@ -391,42 +391,22 @@ The microphone has its own permission, asked for only when a recording starts wi
 
 ---
 
-## After a capture
+## After a still capture or import
 
-Every successful path ends in `finishCapture(_:app:)`. Opening an image file from disk (`openImage`) follows nearly the same steps, without the clipboard and auto-redact settings. Files that aren't readable images or can't be added to the library are collected and reported together in one error alert after the others open.
+On macOS, area, window, screen, all-screens and completed scrolling captures converge on `AppDelegate.finishCapture`; Windows uses `AppController.Finish`. Those methods and the image import handlers (`openImage` / `OpenImage`) call `publishStill` / `PublishStill`. The controllers pass the protection and custom-term settings to `StillCapturePublication` and hold the capture-in-progress flag until completion. Imports use the filename as the provisional name, never auto-copy and open in the editor. Unreadable or uncreatable files are collected into one error report after the batch.
 
-```mermaid
-sequenceDiagram
-    participant Del as AppDelegate
-    participant Store as LibraryStore
-    participant WS as Workspace
-    participant Ed as EditorModel
-    participant BG as Background task
+| Stage | Protection off | **Redact sensitive info before automatic copy (on-device)** on |
+|---|---|---|
+| Prepare and save, off the UI thread | Save the original, thumbnail and metadata. No publication scan. | Run on-device OCR and face detection with the custom redact terms. Prepare a new image with opaque black masks, save the original separately, then use the normal Library save to store the editable masks and flattened preview. |
+| Automatic clipboard write | If requested for a screenshot, publish the original image pixels. | Only when requested and the masks and preview saved successfully, publish the flattened pixels, never the original or an original file reference. The Mac adapter prepares PNG; Windows prepares a bitmap and PNG before calling the clipboard. |
+| Open the editor | Follow the screenshot auto-open setting; imports open regardless. | In addition, if protection cannot finish or a requested copy fails, open the saved capture for review and explain that the original is still in the Library. |
+| Background naming | OCR without faces for local search and a suggested name; optional AI name and tags. | Keep local search and offline naming, but skip automatic AI naming for captures and imports, regardless of whether copying was requested or succeeded. |
 
-    Del->>Store: create(image, provisional name, sourceApp)
-    Del->>Del: post pinpointLibraryChanged
-    opt copyAfterCapture (default on)
-        Del->>Del: put PNG on the pasteboard
-    end
-    opt openEditorAfterCapture (default on)
-        Del->>WS: open(meta, image) and showMain()
-        WS->>Ed: new EditorModel (starts Analyzer)
-        opt autoRedactOnCapture (default off)
-            Del->>Ed: poll every 0.25 s up to 40 tries, then autoRedact(.blur)
-        end
-    end
-    Del->>BG: postProcess(meta, image)
-    BG->>BG: Analyzer.analyze(faces: false), set ocrText and suggestedName
-    opt autoNameWithAI and AI configured
-        BG->>BG: Assistants.nameAndTags with the fast client
-    end
-    BG->>Store: writeMeta (or merge into open editor)
-```
+If the scan fails, returns no readable text or matches, yields unusable geometry, or cannot produce a valid flattened image, no clipboard write is attempted. A mask-save or encoding failure also blocks the write. A clipboard write error is logged and does not fall back to the original; an OS write failure is not a guarantee that the previous clipboard contents survived. If creating the Library entry fails, publication stops and the error is reported. See [protected stills](../analysis/analysis-and-redaction.md#protected-stills-redaction-before-automatic-copy) for the scan and mask rules and the [macOS](../code-graph/flows.md#still-publication) and [Windows](../code-graph/windows-graph.md#still-publication) flow diagrams for source references.
 
-1. **Save.** `LibraryStore.create` writes the original, a thumbnail and `meta.json` immediately, with a provisional name of the source app (or "Screen") plus the date and time.
-2. **Copy.** If "copy after capture" is on, the PNG goes on the general pasteboard.
-3. **Edit.** If "open editor after capture" is on, the capture opens in the main window. Creating the `EditorModel` starts on-device analysis. If auto-redact on capture is on, the delegate waits for that analysis (polling every 0.25 seconds, giving up after 40 tries) and then adds blur markup items.
-4. **Background naming.** `postProcess` runs a detached utility-priority task: OCR without face detection, an offline name from the first meaningful text line, and optionally an AI name and tags. When it finishes on the main actor it does not clobber edits: if the capture is open, it only replaces the name if the user has not changed it and only sets tags if there are none, then writes the editor's meta (otherwise its own result) with a single `writeMeta`. A client, AI naming or write failure is logged with `PinpointLog` instead of being dropped silently; OCR failure still yields an empty analysis.
+**Review the copied image before sharing.** OCR can miss a secret even when it finds another match. This setting governs new stills, not manual sharing or existing Library entries.
+
+Background naming runs separately from publication. If the capture is still open, the update keeps a name the user has changed and only fills tags if there are none. macOS does this in `postProcess` using a detached utility task and a final main-actor metadata write; Windows uses `PostProcess`, a worker task and the dispatcher.
 
 A recording takes a shorter path through `recordingImported(_:poster:)`: the library is told it changed and, if "open editor after capture" is on, the video opens in the default player. Nothing is copied to the clipboard and auto-redact does not run. When there is a real poster frame, `postProcess` runs on it; for a recording, an offline name found in the poster's text becomes "Recording: <name>", and when no text is found the provisional name ("<app> recording <date>") stays. An AI name, when on, replaces either. Finally it starts the [handoff build](#handoff-for-coding-agents) in the background.
 
@@ -436,9 +416,9 @@ Settings and their defaults live in `Sources/Pinpoint/AppSettings.swift`; see [`
 
 ## Windows
 
-The Windows app follows the same flow, with the same seven modes, the same frozen-screen overlay, the same capture delay and the same `finishCapture` steps. Screenshots use GDI and need no permission (`windows/src/Pinpoint.App/ScreenCapture.cs`); recordings use Windows.Graphics.Capture and encode every frame in the app (see [Windows screen recording](#windows-screen-recording)). The flow lives in `AppController.Capture`, `OnSelection` and `Finish` (`windows/src/Pinpoint.App/AppController.cs:177-341`), and the recording side in `StartRecording` and `RecordingImported` (`AppController.cs:345-358`).
+The Windows app follows the same flow, with the same seven modes, the same frozen-screen overlay, the same capture delay and the same [still-publication steps](#after-a-still-capture-or-import). Screenshots use GDI and need no permission (`windows/src/Pinpoint.App/ScreenCapture.cs`); recordings use Windows.Graphics.Capture and encode every frame in the app (see [Windows screen recording](#windows-screen-recording)). The flow lives in `AppController.Capture`, `OnSelection` and `Finish` (`windows/src/Pinpoint.App/AppController.cs:178-363`), and the recording side in `StartRecording` and `RecordingImported` (`AppController.cs:372-385`).
 
-`Capture` checks the same things in the same order as on macOS: a running countdown is cancelled and nothing starts; a record shortcut stops a running recording and is ignored while the recorder is counting down, starting or finishing; a scrolling session takes its own shortcut as Done; a capture already in progress wins (`AppController.cs:180-189`). Ctrl+Shift+7 (`RecordScreen`) then hands the display under the mouse straight to the recorder. Every other mode runs the capture delay for screenshots before it freezes or grabs the screen.
+`Capture` checks the same things in the same order as on macOS: a running countdown is cancelled and nothing starts; a record shortcut stops a running recording and is ignored while the recorder is counting down, starting or finishing; a scrolling session takes its own shortcut as Done; a capture already in progress wins (`AppController.cs:181-190`). Ctrl+Shift+7 (`RecordScreen`) then hands the display under the mouse straight to the recorder. Every other mode runs the capture delay for screenshots before it freezes or grabs the screen.
 
 ### Taking the picture
 
@@ -460,7 +440,7 @@ The source app name for a capture is the foreground window's process description
 
 `SelectionOverlay` (`windows/src/Pinpoint.App/SelectionOverlay.cs`) is a borderless, topmost WPF window per display, placed with `SetWindowPos` in physical pixels and placed again if Windows changes its DPI. The one under the mouse gets keyboard focus. Input, results (`SelectionResult.Region`, `Window`, `AllScreens`, `Scrolling`, `Cancelled`), smart selection with `UIRegionDetector` (cached per window handle) and title cleaning (`SafeLabel`) match the macOS overlay. For "All screens" picked from the overlay, the app waits 120 ms so the overlays are gone before grabbing the live screens.
 
-With `recording: true` (Ctrl+Shift+6) the overlay is the same picker for what to record as on macOS: the hints say "Record:", All Screens and Scrolling are hidden, and a dragged area or clicked panel enters an adjust state with eight square handles and a highlighted Record (Enter) button. Dragging a handle resizes, dragging inside moves and dragging outside starts over; Enter or Record records the adjusted area, and Enter or F without an area records the whole screen. The geometry is the shared `SelectionAdjust` (`windows/src/Pinpoint.Core/Recording.cs:83-145`, a port of the Swift type with the same 8-point handle tolerance and 16-point minimum side), so the core tests cover it. `OnSelection` turns a pick into a `RecordTarget` (`windows/src/Pinpoint.App/ScreenRecorder.cs:19-32`): a region covering the whole frozen screen becomes `Screen`, any other region becomes `Area` (in pixels relative to its monitor) and a clicked window becomes `Window`, with that window's owner as the source app (`AppController.cs:231-247`).
+With `recording: true` (Ctrl+Shift+6) the overlay is the same picker for what to record as on macOS: the hints say "Record:", All Screens and Scrolling are hidden, and a dragged area or clicked panel enters an adjust state with eight square handles and a highlighted Record (Enter) button. Dragging a handle resizes, dragging inside moves and dragging outside starts over; Enter or Record records the adjusted area, and Enter or F without an area records the whole screen. The geometry is the shared `SelectionAdjust` (`windows/src/Pinpoint.Core/Recording.cs:83-145`, a port of the Swift type with the same 8-point handle tolerance and 16-point minimum side), so the core tests cover it. `OnSelection` turns a pick into a `RecordTarget` (`windows/src/Pinpoint.App/ScreenRecorder.cs:19-32`): a region covering the whole frozen screen becomes `Screen`, any other region becomes `Area` (in pixels relative to its monitor) and a clicked window becomes `Window`, with that window's owner as the source app (`AppController.cs:232-248`).
 
 ### Scrolling capture
 
@@ -478,7 +458,7 @@ Windows has no counterpart to `SCRecordingOutput`, so the Windows app builds the
 
 ### Starting and stopping
 
-Ctrl+Shift+6 (Record Area or Window) opens the frozen picker in recording mode; Ctrl+Shift+7 (Record Full Screen) records the display under the mouse. Both are also tray menu items, next to a Record Microphone item whose check mark mirrors `AppSettings.RecordMicrophone`. While a recording runs, the tray icon turns into a red dot, its tooltip reads "Pinpoint is recording m:ss" (updated every second) and a bold Stop Recording item appears at the top of the tray menu; while saving it reads "Saving Recording…" and is disabled (`AppController.UpdateRecordingUI`, `AppController.cs:370-399`). Stop Recording, the Stop button beside the recording or either record shortcut again stops it. Screenshot shortcuts keep working.
+Ctrl+Shift+6 (Record Area or Window) opens the frozen picker in recording mode; Ctrl+Shift+7 (Record Full Screen) records the display under the mouse. Both are also tray menu items, next to a Record Microphone item whose check mark mirrors `AppSettings.RecordMicrophone`. While a recording runs, the tray icon turns into a red dot, its tooltip reads "Pinpoint is recording m:ss" (updated every second) and a bold Stop Recording item appears at the top of the tray menu; while saving it reads "Saving Recording…" and is disabled (`AppController.UpdateRecordingUI`, `AppController.cs:397-426`). Stop Recording, the Stop button beside the recording or either record shortcut again stops it. Screenshot shortcuts keep working.
 
 ```mermaid
 sequenceDiagram
@@ -582,7 +562,7 @@ Every end goes through `RecordingController.End`, which starts `Finish` with a r
 
 ### After a recording
 
-`RecordingImported` (`AppController.cs:350-358`) raises `LibraryChanged`, opens the video in the default video player if "open editor after capture" is on (otherwise it shows a "Recording saved" tray notice), runs `PostProcess` on the poster and starts the handoff build. For a recording, `PostProcess` names it "Recording: <name>" when the poster's OCR finds a name, keeps the provisional name when it doesn't, and lets an AI name replace either, as on macOS. Nothing goes on the clipboard and auto-redact does not run. How the capture folder is written and how the library shows recordings is in [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md).
+`RecordingImported` (`AppController.cs:377-385`) raises `LibraryChanged`, opens the video in the default video player if "open editor after capture" is on (otherwise it shows a "Recording saved" tray notice), runs `PostProcess` on the poster and starts the handoff build. For a recording, `PostProcess` names it "Recording: <name>" when the poster's OCR finds a name, keeps the provisional name when it doesn't, and lets an AI name replace either, as on macOS. Nothing goes on the clipboard and auto-redact does not run. How the capture folder is written and how the library shows recordings is in [`../storage/library-and-handoff.md`](../storage/library-and-handoff.md).
 
 ### Handoff for coding agents on Windows
 
@@ -630,6 +610,6 @@ flowchart TD
 
 There is no Screen Recording step on Windows. A screenshot that fails shows "Couldn't capture the screen" with the error message and is logged. There is no relaunch helper. The microphone is governed by Windows privacy settings; when it is blocked the recording continues without it and says so, as described above.
 
-### After a capture
+### After a Windows still capture
 
-`Finish` saves with `LibraryStore.Create`, raises `LibraryChanged`, copies the image as a bitmap plus PNG (retrying while another app holds the clipboard), and opens the editor. If the editor setting is off, it shows a tray balloon instead. Auto-redact on capture waits for the editor's `AnalysisReady` event rather than polling. `PostProcess` then runs OCR and optional AI naming on a background task and merges the result on the UI thread without overwriting the user's edits, as on macOS.
+Windows uses the [same publication policy](#after-a-still-capture-or-import). `Finish` opens the capture for review when protection blocks the result, regardless of the editor auto-open setting, and shows a review notification. Otherwise, with auto-open disabled, the tray notification distinguishes a saved capture from one that was both saved and copied.

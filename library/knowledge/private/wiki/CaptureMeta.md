@@ -81,7 +81,7 @@ public struct CaptureMeta: Codable, Identifiable, Equatable, Sendable {
 
 - [[LibraryStore]] creates, saves, loads and searches it; `createRecording` sets `video` and `videoURL` reads it (`Library.swift:69-163`).
 - [[Handoff]] `markdown(meta:...)` reads name, size, app and summary (`Handoff.swift:45-64`).
-- [[EditorModel]] `meta`; [[Workspace]] `open(meta:image:)`; [[LibraryModel]] `all`; [[AppDelegate]] `finishCapture` and `postProcess` (which prefixes OCR-based names of recordings with "Recording: ", `Sources/Pinpoint/AppDelegate.swift:398-401`).
+- [[EditorModel]] `meta`; [[Workspace]] `open(meta:image:)`; [[LibraryModel]] `all`; [[AppDelegate]] `finishCapture` and `postProcess` (which prefixes OCR-based names of recordings with "Recording: ", `Sources/Pinpoint/AppDelegate.swift:438-441`).
 - [[LibraryView]] and [[TrayView]] read `isRecording` for the play badge and menu labels (`Sources/Pinpoint/LibraryView.swift:180`, `:197-198`; `Sources/Pinpoint/MainWindow.swift:386-392`).
 
 ## Windows

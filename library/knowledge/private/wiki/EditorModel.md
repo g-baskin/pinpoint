@@ -157,7 +157,7 @@ extension Notification.Name {
 
 ## Windows
 
-`EditorModel` in `windows/src/Pinpoint.App/EditorModel.cs:53-548`, with `LogEntry`. Analysis uses [[WindowsVision]] (`EditorModel.cs:407-414`).
+`EditorModel` in `windows/src/Pinpoint.App/EditorModel.cs:53-550`, with `LogEntry`. Editor analysis uses the regular `Analyzer.Analyze` path with [[WindowsVision]] (`EditorModel.cs:407-415`).
 
 ## Related
 

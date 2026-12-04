@@ -82,7 +82,7 @@ public enum CaptureDelay {
 - [[RecordingOutline]] places its outline with `screenRect` and `appKitRect`, and its Stop and elapsed-time controls with `controlOrigin` (`Sources/Pinpoint/RecordingOutline.swift:29`, `:87`, `:174`).
 - [[ScreenRecorder]] names the temp file with `fileName` (`Sources/Pinpoint/ScreenRecorder.swift:111`).
 - [[LibraryStore]] `createRecording` falls back to `placeholderPoster` (`Sources/PinpointCore/Library.swift:115`).
-- [[AppSettings]] normalises `captureDelay`; [[AppDelegate]] builds the Capture Delay submenu; [[SettingsView]] builds the delay picker (`Sources/Pinpoint/AppSettings.swift:63`, `Sources/Pinpoint/AppDelegate.swift:121-132`, `:188`, `Sources/Pinpoint/SettingsView.swift:71-73`).
+- [[AppSettings]] normalises `captureDelay`; [[AppDelegate]] builds the Capture Delay submenu; [[SettingsView]] builds the delay picker (`Sources/Pinpoint/AppSettings.swift:63`, `Sources/Pinpoint/AppDelegate.swift:122-133`, `:189`, `Sources/Pinpoint/SettingsView.swift:71-73`).
 
 ## Windows
 

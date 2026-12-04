@@ -56,7 +56,7 @@ Grouped private types: `CountdownPanel: NSPanel` (`Countdown.swift:47-76`) and `
 
 ## Called by
 
-- [[AppDelegate]] `capture(_:)` counts down before a screenshot; any capture or record shortcut during a countdown cancels it; `applicationShouldTerminate` cancels a running one (`Sources/Pinpoint/AppDelegate.swift:63`, `:196-197`, `:214-220`).
+- [[AppDelegate]] `capture(_:)` counts down before a screenshot; any capture or record shortcut during a countdown cancels it; `applicationShouldTerminate` cancels a running one (`Sources/Pinpoint/AppDelegate.swift:65`, `:208-209`, `:226-232`).
 - [[ScreenRecorder]] `RecordingController.record` counts down after the area is picked, and `stopForQuit` cancels it (`Sources/Pinpoint/ScreenRecorder.swift:95-100`, `:146`).
 
 ## Windows

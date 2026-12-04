@@ -122,6 +122,7 @@ internal sealed class WindowsVision : IVisionEngine
         OcrEngine.TryCreateFromUserProfileLanguages() ?? OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US")));
 
     public bool OcrAvailable => _ocr.Value is not null;
+    public bool FaceDetectionAvailable => FaceDetector.IsSupported;
 
     private static SoftwareBitmap ToSoftwareBitmap(PixelImage img) =>
         SoftwareBitmap.CreateCopyFromBuffer(Bitmaps.ToBgra(img).AsBuffer(), BitmapPixelFormat.Bgra8, img.Width, img.Height, BitmapAlphaMode.Premultiplied);
@@ -149,7 +150,7 @@ internal sealed class WindowsVision : IVisionEngine
 
     public IReadOnlyList<RectD> DetectFaces(PixelImage image)
     {
-        if (!FaceDetector.IsSupported) return [];
+        if (!FaceDetectionAvailable) return [];
         var (img, scale) = image.Downscaled(2048);
         var detector = FaceDetector.CreateAsync().AsTask().GetAwaiter().GetResult();
         var format = FaceDetector.GetSupportedBitmapPixelFormats().Contains(BitmapPixelFormat.Gray8) ? BitmapPixelFormat.Gray8 : BitmapPixelFormat.Nv12;

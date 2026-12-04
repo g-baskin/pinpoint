@@ -57,7 +57,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
 ## Called by
 
-- [[AppDelegate]] `showMain(mode:)` creates it lazily (`Sources/Pinpoint/AppDelegate.swift:250`).
+- [[AppDelegate]] `showMain(mode:)` creates it lazily (`Sources/Pinpoint/AppDelegate.swift:483-484`).
 
 ## Windows
 

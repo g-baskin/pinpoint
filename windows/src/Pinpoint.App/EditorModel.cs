@@ -422,11 +422,8 @@ internal sealed class EditorModel : Observable
                 try { Library.WriteMeta(Meta); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { PinpointLog.Storage.Error($"couldn't save recognised text: {e.Message}"); }
             }
-            AnalysisReady?.Invoke();
         }, TaskScheduler.FromCurrentSynchronizationContext());
     }
-
-    public event Action? AnalysisReady;
 
     public void AutoRedact(AnnotationKind style)
     {
