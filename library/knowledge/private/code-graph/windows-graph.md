@@ -83,12 +83,14 @@ Unlike macOS, the annotation renderer is in the app (`AnnotationRenderer`, `wind
 
 Twenty-four files and 66 edges, leaving out edges to the helpers `Native.cs` (Win32 declarations) and `Ui.cs` (control factories), which most files use, and the shared `Observable` base class in `EditorModel.cs`. `AppController.cs` is the hub, like `AppDelegate.swift`; `EditorModel.cs`, `LibraryModel.cs`, `MainWindow.cs`, `SettingsWindow.cs`, `RecordingHandoffBuilder.cs` and `WhisperModel.cs` reach back to it through `AppController.Shared` or its static members.
 
+`AppController` is a `partial` class split across six files, drawn as the single `AppController.cs` node here and in the ledger: `AppController.cs` (fields, constructor, `Start`, tray menu, quit and helpers), `AppController.Capture.cs` (`Capture`, `OnSelection`, `StartScrolling`, `Finish`), `AppController.Publishing.cs` (`PublishStill`, `NotifyRedactionReview`, `PostProcess`, `OpenImage`), `AppController.Recording.cs` (`StartRecording`, `RecordingImported`, `OpenInDefaultApp` and the recording tray UI), `AppController.Windows.cs` (`ShowMain`, `ShowLibrary`, `ShowSettings`) and `AppController.Updates.cs` (`StartUpdateChecks`, `CheckForUpdates`, `OpenReleasePage`). The split moved code without changing behaviour, so the edges are unchanged.
+
 The recording files form a second cluster beside the screenshot one. `RecordingController.cs` owns a recording and leans on `ScreenRecorder.cs` (the capture, the GPU and `Mp4Writer`), `RecordingOutline.cs`, `Countdown.cs` and `VideoFile.cs`; `RecordingHandoffBuilder.cs` builds the handoff with `VideoFile.cs` and `WhisperModel.cs`. `ScreenRecorder.cs` is also used for stills: `ScreenCapture.cs` calls its `PointerShot` when screenshots should show the pointer, and `AppController.cs` and `RecordingOutline.cs` pass its `RecordTarget` around.
 
 ```mermaid
 flowchart TD
     subgraph winAppGroup["Pinpoint.App"]
-    winAppController["AppController.cs"]
+    winAppController["AppController.cs + 5 partials"]
     winAppSettings["AppSettings.cs"]
     winCanvasView["CanvasView.cs"]
     winCountdown["Countdown.cs"]
@@ -188,7 +190,7 @@ Sixty-six edges from the app into the core, leaving out `Log.cs` (`PinpointLog`,
 ```mermaid
 flowchart LR
     subgraph winAppGroup["Pinpoint.App"]
-    winAppController["AppController.cs"]
+    winAppController["AppController.cs + 5 partials"]
     winAppSettings["AppSettings.cs"]
     winCanvasView["CanvasView.cs"]
     winEditorModel["EditorModel.cs"]
@@ -302,7 +304,7 @@ flowchart LR
 
 ## Flow 1: capture, shortcut to editor
 
-This follows **Ctrl+Shift+1** (area or window mode). Full screen and all screens skip the overlay and call `Finish` directly (`AppController.cs:201-202`). Successful stills enter the [publication flow](#still-publication); cancelled picks or capture failures do not. A running recording does not block screenshots.
+This follows **Ctrl+Shift+1** (area or window mode). Full screen and all screens skip the overlay and call `Finish` directly (`AppController.Capture.cs:37-38`). Successful stills enter the [publication flow](#still-publication); cancelled picks or capture failures do not. A running recording does not block screenshots.
 
 ```mermaid
 sequenceDiagram
@@ -353,11 +355,11 @@ sequenceDiagram
 
 | Step | Source |
 |---|---|
-| Hotkey dispatch | `HotKeys.cs:36-44`, registration `AppController.cs:77-87` |
-| Guards | `AppController.cs:181-191` |
-| Delay, freeze and overlays | `AppController.cs:194-218`; `Screenshot` and `ScreenshotAll` draw the pointer through `PointerShot` when "Show the pointer in screenshots" is on (`ScreenCapture.cs:55-81`) |
+| Hotkey dispatch | `HotKeys.cs:36-44`, registration `AppController.cs:66-76` |
+| Guards | `AppController.Capture.cs:17-27` |
+| Delay, freeze and overlays | `AppController.Capture.cs:30-54`; `Screenshot` and `ScreenshotAll` draw the pointer through `PointerShot` when "Show the pointer in screenshots" is on (`ScreenCapture.cs:55-81`) |
 | Smart selection | `SelectionOverlay.cs:194-195` (`UIRegionDetector.Detect`, cached per window handle) |
-| Result handling | `AppController.OnSelection`, `AppController.cs:228-281` |
+| Result handling | `AppController.OnSelection`, `AppController.Capture.cs:64-117` |
 
 ### Still publication
 
@@ -398,13 +400,13 @@ An unavailable or failed scan, no readable text or matches, invalid box or unusa
 
 | Step | Evidence |
 |---|---|
-| Worker, save/copy ordering, and review | `AppController.cs:313-368`, `windows/src/Pinpoint.Core/Library.cs:82-107` |
+| Worker, save/copy ordering, and review | `AppController.Capture.cs:149-171`, `AppController.Publishing.cs:11-42`, `windows/src/Pinpoint.Core/Library.cs:82-107` |
 | Preparation, copy and AI gates | `windows/src/Pinpoint.Core/StillCapturePublication.cs:13-66` |
-| Protected scan wiring and regular vs. protected overlap handling | `AppController.cs:342-343`, `windows/src/Pinpoint.Core/Analyzer.cs:27-60` |
+| Protected scan wiring and regular vs. protected overlap handling | `AppController.Publishing.cs:16-17`, `windows/src/Pinpoint.Core/Analyzer.cs:27-60` |
 | Face detection capability and regular no-faces fallback | `windows/src/Pinpoint.App/Imaging.cs:124-125`, `:151-154` |
 | Clipboard payload | `windows/src/Pinpoint.App/Imaging.cs:48-54` |
-| Imports and batch errors | `AppController.cs:545-579` |
-| Local and optional AI naming | `AppController.cs:453-513` |
+| Imports and batch errors | `AppController.Publishing.cs:107-140` |
+| Local and optional AI naming | `AppController.Publishing.cs:45-105` |
 
 ## Flow 2: scrolling capture
 
@@ -435,7 +437,7 @@ sequenceDiagram
     end
 ```
 
-Source: `AppController.StartScrolling`, `AppController.cs:283-311`; `ScrollCaptureSession.cs:34-92`; exclusion from capture with `SetWindowDisplayAffinity`, `ScrollCaptureSession.cs:122`. `ScrollStitcher` is shared core code (`windows/src/Pinpoint.Core/ScrollStitcher.cs`).
+Source: `AppController.StartScrolling`, `AppController.Capture.cs:119-147`; `ScrollCaptureSession.cs:34-92`; exclusion from capture with `SetWindowDisplayAffinity`, `ScrollCaptureSession.cs:122`. `ScrollStitcher` is shared core code (`windows/src/Pinpoint.Core/ScrollStitcher.cs`).
 
 ## Flow 3: agent edit uses the shared loop
 
@@ -468,7 +470,7 @@ Source: `windows/src/Pinpoint.App/EditorModel.cs:481-515`; `windows/src/Pinpoint
 
 ## Flow 4: screen recording, shortcut to handoff
 
-This follows **Ctrl+Shift+6** (Record Area or Window) from the shortcut to a saved `.mp4` with a handoff. **Ctrl+Shift+7** (Record Full Screen) skips the overlay and records the display under the mouse (`AppController.cs:197`). Pressing either record shortcut while recording stops it. Every recording, whatever ends it, is saved by `RecordingController.Finish`. The behaviour behind each step (states, audio mixing, failure handling, the transcript model) is in [`../capture/capture-pipeline.md`](../capture/capture-pipeline.md#windows-screen-recording).
+This follows **Ctrl+Shift+6** (Record Area or Window) from the shortcut to a saved `.mp4` with a handoff. **Ctrl+Shift+7** (Record Full Screen) skips the overlay and records the display under the mouse (`AppController.Capture.cs:33`). Pressing either record shortcut while recording stops it. Every recording, whatever ends it, is saved by `RecordingController.Finish`. The behaviour behind each step (states, audio mixing, failure handling, the transcript model) is in [`../capture/capture-pipeline.md`](../capture/capture-pipeline.md#windows-screen-recording).
 
 ```mermaid
 sequenceDiagram
@@ -528,18 +530,18 @@ sequenceDiagram
 
 | Step | Source |
 |---|---|
-| Shortcuts and routing | registration `AppController.cs:85-86`; recorder guards `AppController.cs:182-186` |
-| Pick to `RecordTarget` | `AppController.OnSelection`, `AppController.cs:235-248`; `RecordTarget`, `ScreenRecorder.cs:19-32`; handles from `SelectionAdjust`, `windows/src/Pinpoint.Core/Recording.cs:83-145` |
-| Hand to the controller | `AppController.StartRecording`, `AppController.cs:372-375`; controller wired at `AppController.cs:56-63` |
+| Shortcuts and routing | registration `AppController.cs:74-75`; recorder guards `AppController.Capture.cs:18-22` |
+| Pick to `RecordTarget` | `AppController.OnSelection`, `AppController.Capture.cs:71-84`; `RecordTarget`, `ScreenRecorder.cs:19-32`; handles from `SelectionAdjust`, `windows/src/Pinpoint.Core/Recording.cs:83-145` |
+| Hand to the controller | `AppController.StartRecording`, `AppController.Recording.cs:11-14`; controller wired at `AppController.cs:45-52` |
 | Countdown and start | `RecordingController.Record`, `RecordingController.cs:37-80` |
 | Recorder start | `ScreenRecorder.Start`, `ScreenRecorder.cs:82-127` (`new Mp4Writer` at `:100`) |
 | Frames and audio | `WriteVideo` at `ScreenRecorder.cs:203` and `220`; `WriteAudio` at `246-254`; `Mp4Writer`, `ScreenRecorder.cs:500-689` |
 | Stop and close | `ScreenRecorder.Stop` and `Dispose`, `ScreenRecorder.cs:268-312` |
 | Probe, save or rescue | `RecordingController.Finish`, `RecordingController.cs:125-168`; `VideoFile.Probe`, `VideoFile.cs:97-111`; `LibraryStore.CreateRecording`, `windows/src/Pinpoint.Core/Library.cs:117-146` |
-| After saving | `AppController.RecordingImported`, `AppController.cs:377-385` |
+| After saving | `AppController.RecordingImported`, `AppController.Recording.cs:16-24` |
 | Handoff | `RecordingHandoffBuilder.Build`, `RecordingHandoffBuilder.cs:21`; rules in `windows/src/Pinpoint.Core/RecordingHandoff.cs`; model in `WhisperModel.cs` and `windows/src/Pinpoint.Core/TranscriptModel.cs` |
 
-Two other paths reach the same save. Quitting calls `RecordingController.StopForQuit`, which waits for `Finish`. Signing out goes from `Program`'s `SessionEnding` handler through `AppController.SaveRecordingForSessionEnd` (`Program.cs:41-45`, `AppController.cs:160`) to `RecordingController.SaveForSessionEnd` (`RecordingController.cs:197`), which probes and calls `CreateRecording` on the calling thread with no dialogs and no handoff.
+Two other paths reach the same save. Quitting calls `RecordingController.StopForQuit`, which waits for `Finish`. Signing out goes from `Program`'s `SessionEnding` handler through `AppController.SaveRecordingForSessionEnd` (`Program.cs:41-45`, `AppController.cs:149`) to `RecordingController.SaveForSessionEnd` (`RecordingController.cs:197`), which probes and calls `CreateRecording` on the calling thread with no dialogs and no handoff.
 
 ## How it was derived
 
@@ -598,10 +600,10 @@ sequenceDiagram
 
 | Step | Source |
 |---|---|
-| Sync at launch and on setting change | `AppController.cs:67-70`, `:96-100`; `WindowsIntegration.Sync`, `WindowsIntegration.cs:182-199` |
-| Timer and check | `AppController.StartUpdateChecks` and `CheckForUpdates`, `AppController.cs:583-638` |
+| Sync at launch and on setting change | `AppController.cs:56-59`, `:85-89`; `WindowsIntegration.Sync`, `WindowsIntegration.cs:182-199` |
+| Timer and check | `AppController.StartUpdateChecks` and `CheckForUpdates`, `AppController.Updates.cs:16-71` |
 | Rules (due, newer, allowed page, parsing) | `windows/src/Pinpoint.Core/UpdateCheck.cs:21-64` |
-| Opening the page | `AppController.OpenReleasePage`, `AppController.cs:641-650` |
+| Opening the page | `AppController.OpenReleasePage`, `AppController.Updates.cs:74-82` |
 
 ## Edge ledger
 

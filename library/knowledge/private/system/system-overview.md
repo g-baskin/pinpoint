@@ -183,7 +183,7 @@ The main differences from the macOS layout:
 
 | Concern | macOS | Windows |
 |---|---|---|
-| Entry point | `main.swift` and `AppDelegate` | `Program.Main` (`windows/src/Pinpoint.App/Program.cs`) and `AppController` (`AppController.cs`) |
+| Entry point | `main.swift` and `AppDelegate` | `Program.Main` (`windows/src/Pinpoint.App/Program.cs`) and `AppController` (`AppController.cs` plus its `AppController.*.cs` partial files) |
 | Lives in | Menu bar status item | Taskbar-corner (notification area) icon, a WinForms `NotifyIcon` |
 | Second launch | Reopen event | A named mutex keeps one copy running; a second launch signals an event so the running copy shows its window, then exits (`Program.cs:14-21`, `40-45`) |
 | Global hotkeys | Carbon `RegisterEventHotKey` | Win32 `RegisterHotKey` on a hidden message window (`HotKeys.cs`) |
@@ -198,7 +198,7 @@ The tray menu lists the five capture modes, Open Pinpoint, Open Image, Library, 
 
 ### Shortcuts
 
-Windows uses Ctrl where macOS uses Control: Ctrl+Shift+1 to 5 for the capture modes and Ctrl+Shift+L for the library (`AppController.cs:77-87`). If another app already owns one, `HotKeyCenter.Register` logs it and returns false, and the user is told to use the tray icon instead.
+Windows uses Ctrl where macOS uses Control: Ctrl+Shift+1 to 5 for the capture modes and Ctrl+Shift+L for the library (`AppController.cs:66-76`). If another app already owns one, `HotKeyCenter.Register` logs it and returns false, and the user is told to use the tray icon instead.
 
 ### Main window
 
@@ -212,7 +212,7 @@ The library root (`%USERPROFILE%\Pictures\Pinpoint`), `%LOCALAPPDATA%\Pinpoint\s
 
 There is no installer, so the app looks after its own place in Windows. At launch and when the setting changes, [[WindowsIntegration]] keeps `Pinpoint.lnk` in the user's Start menu Programs folder (on by default) and, if the user turned on "Open Pinpoint when you sign in", a `Pinpoint` value in the per-user Run key. Both are pointed at the running `Pinpoint.exe` again if its folder moved, and turning the shortcut off removes it only when it points at this copy. Nothing needs admin rights.
 
-[[UpdateCheck]] in the core is Pinpoint's only network call of its own: at most once a day it reads the latest release's version number from the GitHub API, with no credentials, and the app shows one balloon per newer version and a tray item linking to the release page. It never downloads or installs anything, and Settings > Windows turns it off (`windows/src/Pinpoint.Core/UpdateCheck.cs`, `AppController.cs:583-650`).
+[[UpdateCheck]] in the core is Pinpoint's only network call of its own: at most once a day it reads the latest release's version number from the GitHub API, with no credentials, and the app shows one balloon per newer version and a tray item linking to the release page. It never downloads or installs anything, and Settings > Windows turns it off (`windows/src/Pinpoint.Core/UpdateCheck.cs`, `AppController.Updates.cs:16-82`).
 
 ### Tests on Windows
 

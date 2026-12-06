@@ -51,7 +51,7 @@ final class HotKeyCenter {
 
 ## Windows
 
-`HotKeyCenter` in `windows/src/Pinpoint.App/HotKeys.cs:8-52`, using `RegisterHotKey` on a hidden message window. `Register` returns false when another app owns the shortcut, and [[AppController]] reports it (`HotKeys.cs:20-34`). [[AppController]] registers ids 1 to 8 with Ctrl+Shift: 1 area, 2 window, 3 screen, 4 library (L), 5 all screens (4), 6 scrolling (5), 7 record area or window (6), 8 record full screen (7); the record shortcuts also stop a recording in progress (`windows/src/Pinpoint.App/AppController.cs:78-86`, `:181-185`).
+`HotKeyCenter` in `windows/src/Pinpoint.App/HotKeys.cs:8-52`, using `RegisterHotKey` on a hidden message window. `Register` returns false when another app owns the shortcut, and [[AppController]] reports it (`HotKeys.cs:20-34`). [[AppController]] registers ids 1 to 8 with Ctrl+Shift: 1 area, 2 window, 3 screen, 4 library (L), 5 all screens (4), 6 scrolling (5), 7 record area or window (6), 8 record full screen (7); the record shortcuts also stop a recording in progress (`windows/src/Pinpoint.App/AppController.cs:66-76`; `windows/src/Pinpoint.App/AppController.Capture.cs:18-23`).
 
 ## Related
 

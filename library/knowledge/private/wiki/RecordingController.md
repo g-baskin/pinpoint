@@ -111,7 +111,7 @@ Private: `Reason { User, Quit, Failed }`, the `_finishing` task, `TakeQuit`, `En
 
 ## Called by
 
-- [[AppController]] creates it in `Start` with the library and UI dispatcher, wires `Imported`, `Notice` and `Error`, follows `Changed` for the tray icon and Stop item, and runs `CleanUpOldTempFolders` on a background thread at launch (`windows/src/Pinpoint.App/AppController.cs:55-62`). `StartRecording` calls `Record` with `AppSettings.CaptureDelay` (`:345-348`); the record shortcuts and the Stop Recording item call `Stop` (`:113`, `:181-185`); `Quit` calls `StopForQuit` (`:162-172`); `SaveRecordingForSessionEnd` calls `SaveForSessionEnd` (`:158-159`).
+- [[AppController]] creates it in `Start` with the library and UI dispatcher, wires `Imported`, `Notice` and `Error`, follows `Changed` for the tray icon and Stop item, and runs `CleanUpOldTempFolders` on a background thread at launch (`windows/src/Pinpoint.App/AppController.cs:45-52`). `StartRecording` calls `Record` with `AppSettings.CaptureDelay` (`windows/src/Pinpoint.App/AppController.Recording.cs:11-14`); the record shortcuts and the Stop Recording item call `Stop` (`windows/src/Pinpoint.App/AppController.Capture.cs:18-23`; `AppController.cs:103`); `Quit` calls `StopForQuit` (`AppController.cs:151-161`); `SaveRecordingForSessionEnd` calls `SaveForSessionEnd` (`AppController.cs:148-149`).
 - `Program` handles the WPF `SessionEnding` event by saving the open capture and then calling `AppController.SaveRecordingForSessionEnd` (`windows/src/Pinpoint.App/Program.cs:41-45`).
 
 ## Related
@@ -121,5 +121,7 @@ Private: `Reason { User, Quit, Failed }`, the `_finishing` task, `TakeQuit`, `En
 ## Sources
 
 - `windows/src/Pinpoint.App/RecordingController.cs` (lines 1-261)
-- `windows/src/Pinpoint.App/AppController.cs` (lines 48-55, 137-151)
+- `windows/src/Pinpoint.App/AppController.cs` (lines 45-52, 103, 148-161)
+- `windows/src/Pinpoint.App/AppController.Capture.cs` (lines 18-23)
+- `windows/src/Pinpoint.App/AppController.Recording.cs` (lines 11-14)
 - `windows/src/Pinpoint.App/Program.cs` (lines 41-45)

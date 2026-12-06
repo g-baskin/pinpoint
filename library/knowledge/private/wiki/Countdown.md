@@ -66,7 +66,7 @@ Grouped private types: `CountdownPanel: NSPanel` (`Countdown.swift:47-76`) and `
 - The window is 180 DIP, topmost, centred on the given monitor and scaled by its DPI. It is excluded from capture with `WDA_EXCLUDEFROMCAPTURE`, so it never lands in the screenshot it counts down to (`Countdown.cs:43-63`).
 - Esc or a left click cancels; the hint reads "Esc or click to cancel" and the number is an assertive live region named "Capture countdown, N seconds. Press Escape or click to cancel." (`Countdown.cs:37-42`, `:64-65`, `:80-86`).
 - A completed countdown waits 150 ms before returning so the window is off screen before anything is captured (`Countdown.cs:72-75`).
-- Callers: [[AppController]] `Capture` counts down before a screenshot and cancels a running countdown on any capture or record shortcut; `Quit` cancels it (`windows/src/Pinpoint.App/AppController.cs:162-172`, `:180`, `:198-199`). [[RecordingController]] `Record` counts down after the area is picked, and `StopForQuit` cancels it (`windows/src/Pinpoint.App/RecordingController.cs:40-46`, `:104`).
+- Callers: [[AppController]] `Capture` counts down before a screenshot and cancels a running countdown on any capture or record shortcut; `Quit` cancels it (`windows/src/Pinpoint.App/AppController.Capture.cs:16-17`, `:34-36`; `windows/src/Pinpoint.App/AppController.cs:151-161`). [[RecordingController]] `Record` counts down after the area is picked, and `StopForQuit` cancels it (`windows/src/Pinpoint.App/RecordingController.cs:40-46`, `:104`).
 
 ## Related
 

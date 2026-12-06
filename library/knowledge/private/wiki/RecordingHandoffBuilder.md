@@ -83,7 +83,7 @@ Private: `running: [UUID: Task<URL, Error>]` (`RecordingHandoffBuilder.swift:12`
 - `Transcribe` first checks the model file's SHA-256 once per run with [[WhisperModel]] `VerifyOnce` and fails with "The transcript model file doesn't match its checksum; remove and download it again in Settings." when it differs, which gives the `TranscribeFailed` note. It then runs the model on half the processor cores with automatic language, and skips empty text, segments with a no-speech probability above 0.6, and bracketed markers such as `[BLANK_AUDIO]` (`RecordingHandoffBuilder.cs:60-65`, `:94-113`). Each kept segment becomes one `TranscriptWord`.
 - Frames: `VideoFile.Sample` reads all sample times in one pass at 64 px; a final sample near the end is added when the last one is more than 0.3 s before it. Each picked time is read with `FrameAt`, downscaled to 1568 px and saved with `Bitmaps.EncodeJpeg` (`RecordingHandoffBuilder.cs:126-143`).
 - Windows only: `Export(id, store, dest)` builds the handoff if needed, then copies `frames/`, `transcript.json` and the video into `dest` and writes `handoff.md` with relative paths (`RecordingHandoffBuilder.cs:164-189`). On macOS this lives in [[LibraryModel]] `exportHandoff`.
-- Callers: [[AppController]] `RecordingImported` starts a build for each new recording (`windows/src/Pinpoint.App/AppController.cs:357`); [[LibraryModel]] (Windows) `CopyForAgent` and `ExportHandoff` (`windows/src/Pinpoint.App/LibraryModel.cs:99-144`).
+- Callers: [[AppController]] `RecordingImported` starts a build for each new recording (`windows/src/Pinpoint.App/AppController.Recording.cs:23`); [[LibraryModel]] (Windows) `CopyForAgent` and `ExportHandoff` (`windows/src/Pinpoint.App/LibraryModel.cs:99-144`).
 
 ## Related
 

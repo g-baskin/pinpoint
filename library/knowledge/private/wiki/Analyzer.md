@@ -71,7 +71,7 @@ public enum Analyzer {
 
 ## Windows
 
-`Analyzer` takes an `IVisionEngine`; the app supplies [[WindowsVision]] (`windows/src/Pinpoint.Core/Analyzer.cs:24-155`; `windows/src/Pinpoint.App/AppController.cs:20`, `:342-343`). `Analyze` still deduplicates across strip overlaps. `AnalyzeForPublication` keeps all overlap hits, requires face detection, and throws if it is unavailable. Protected still preparation catches that failure and routes the capture to review without copying the original (`Analyzer.cs:27-60`; `windows/src/Pinpoint.Core/StillCapturePublication.cs:16-25`, `:47`, `:57-64`).
+`Analyzer` takes an `IVisionEngine`; the app supplies [[WindowsVision]] (`windows/src/Pinpoint.Core/Analyzer.cs:24-155`; `windows/src/Pinpoint.App/AppController.cs:20`; `windows/src/Pinpoint.App/AppController.Publishing.cs:16-17`). `Analyze` still deduplicates across strip overlaps. `AnalyzeForPublication` keeps all overlap hits, requires face detection, and throws if it is unavailable. Protected still preparation catches that failure and routes the capture to review without copying the original (`Analyzer.cs:27-60`; `windows/src/Pinpoint.Core/StillCapturePublication.cs:16-25`, `:47`, `:57-64`).
 
 ## Related
 

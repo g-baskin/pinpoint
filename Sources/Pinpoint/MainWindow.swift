@@ -404,6 +404,8 @@ struct TrayView: View {
                         .frame(width: 92, height: 62)
                         .overlay { if m.isRecording { PlayBadge(size: 20) } }
                         .clipShape(RoundedRectangle(cornerRadius: 6))
+                        // clipShape only clips drawing; without this the fill-scaled image of an older capture overflows and takes clicks meant for its neighbour.
+                        .contentShape(RoundedRectangle(cornerRadius: 6))
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(current ? Color.accentColor : Color.gray.opacity(0.3), lineWidth: current ? 3 : 1))
                         .help(m.isRecording ? "\(m.name) (recording)" : m.name)
                         .onTapGesture { ws.open(id: m.id) }

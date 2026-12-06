@@ -11,6 +11,10 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 - On macOS and Windows, when auto-redact is on, Pinpoint checks screenshots for sensitive details on your device before copying them automatically. It copies only an image with solid black boxes that are part of the image, never the original. If it finds no match or can't prepare a redacted copy, it leaves the clipboard unchanged and opens the editor for review. On Windows, if face scanning is unavailable, Pinpoint does not copy the screenshot automatically, opens the editor for review, and keeps the original on your device. Pinpoint keeps the originals on your device and skips automatic AI naming for screenshots and imported images protected by this setting. Imported images are never copied automatically. The text scan can miss sensitive details even when it finds others, so review the image before sharing.
 
+### Fixed
+
+- On macOS, clicking or right-clicking a recent capture in the strip along the bottom of the editor now opens or copies that capture. Before, a neighbouring older capture could take the click, so the wrong image was opened or copied.
+
 ## [0.4.5] - 2026-12-01
 
 Scrolling captures now open readable: a long page opens at its full width at the top, and you scroll down through it, instead of being shrunk to a sliver. On Windows, Pinpoint adds itself to the Start menu, can open when you sign in, and tells you when a new version is out (a once-a-day check of GitHub's latest version number that never downloads or installs anything; turn it off in Settings > Windows). Download `Pinpoint-0.4.5.zip` and install it over 0.4.2; your permission, settings, keys and captures carry over. The Windows preview is `Pinpoint-Windows-0.4.5-x64.zip` or `-arm64.zip`: quit Pinpoint and replace the folder. It isn't code-signed yet, so the first launch shows "Windows protected your PC": click **More info**, then **Run anyway**.

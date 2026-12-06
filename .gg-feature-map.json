@@ -1,0 +1,339 @@
+{
+  "features": [
+    {
+      "id": "screenshot-capture",
+      "name": "Screenshot Capture",
+      "area": "Capture",
+      "say": "Captures an area, window, full screen or all screens, snapping to panels inside a window.",
+      "files": [
+        "Sources/Pinpoint/CaptureService.swift",
+        "Sources/Pinpoint/SelectionOverlay.swift",
+        "Sources/PinpointCore/UIRegionDetector.swift",
+        "windows/src/Pinpoint.App/ScreenCapture.cs",
+        "windows/src/Pinpoint.App/SelectionOverlay.cs",
+        "windows/src/Pinpoint.Core/UIRegionDetector.cs",
+        "windows/src/Pinpoint.App/AppController.Capture.cs"
+      ],
+      "links": [
+        "capture-delay",
+        "auto-redact-copy",
+        "markup-editor"
+      ]
+    },
+    {
+      "id": "scrolling-capture",
+      "name": "Scrolling Capture",
+      "area": "Capture",
+      "say": "Stitches a long page into one tall screenshot as you scroll.",
+      "files": [
+        "Sources/Pinpoint/ScrollCaptureSession.swift",
+        "Sources/PinpointCore/ScrollStitcher.swift",
+        "windows/src/Pinpoint.App/ScrollCaptureSession.cs",
+        "windows/src/Pinpoint.Core/ScrollStitcher.cs"
+      ],
+      "links": [
+        "screenshot-capture"
+      ]
+    },
+    {
+      "id": "capture-delay",
+      "name": "Capture Delay",
+      "area": "Capture",
+      "say": "Counts down before a screenshot or recording starts.",
+      "files": [
+        "Sources/Pinpoint/Countdown.swift",
+        "windows/src/Pinpoint.App/Countdown.cs"
+      ],
+      "links": [
+        "screenshot-capture",
+        "screen-recording"
+      ]
+    },
+    {
+      "id": "hotkeys",
+      "name": "Global Shortcuts",
+      "area": "Capture",
+      "say": "Starts captures, recordings and the library from keyboard shortcuts anywhere.",
+      "files": [
+        "Sources/Pinpoint/HotKeys.swift",
+        "windows/src/Pinpoint.App/HotKeys.cs"
+      ],
+      "links": [
+        "screenshot-capture",
+        "screen-recording",
+        "library"
+      ]
+    },
+    {
+      "id": "auto-redact-copy",
+      "name": "Redact Before Copy",
+      "area": "Capture",
+      "say": "Blacks out detected sensitive details on-device before a screenshot is copied automatically.",
+      "files": [
+        "Sources/PinpointCore/StillCapturePublication.swift",
+        "Sources/PinpointCore/ImageIO.swift",
+        "windows/src/Pinpoint.Core/StillCapturePublication.cs",
+        "windows/src/Pinpoint.App/Imaging.cs",
+        "windows/src/Pinpoint.Core/Images.cs",
+        "windows/src/Pinpoint.App/AppController.Publishing.cs"
+      ],
+      "links": [
+        "screenshot-capture",
+        "sensitive-detection"
+      ]
+    },
+    {
+      "id": "screen-recording",
+      "name": "Screen Recording",
+      "area": "Recording",
+      "say": "Records an area, window or screen to video with system audio and microphone, framed by a Stop control.",
+      "files": [
+        "Sources/Pinpoint/ScreenRecorder.swift",
+        "Sources/Pinpoint/RecordingOutline.swift",
+        "Sources/PinpointCore/Recording.swift",
+        "Sources/PinpointCore/SelectionAdjust.swift",
+        "windows/src/Pinpoint.App/ScreenRecorder.cs",
+        "windows/src/Pinpoint.App/RecordingController.cs",
+        "windows/src/Pinpoint.App/RecordingOutline.cs",
+        "windows/src/Pinpoint.Core/Recording.cs",
+        "windows/src/Pinpoint.Core/AudioMix.cs",
+        "windows/src/Pinpoint.App/AppController.Recording.cs"
+      ],
+      "links": [
+        "capture-delay",
+        "recording-handoff",
+        "library"
+      ]
+    },
+    {
+      "id": "recording-handoff",
+      "name": "Recording Handoff",
+      "area": "Recording",
+      "say": "Turns a recording into a time-ordered transcript and key frames to paste into a coding agent.",
+      "files": [
+        "Sources/Pinpoint/RecordingHandoffBuilder.swift",
+        "Sources/PinpointCore/RecordingHandoff.swift",
+        "windows/src/Pinpoint.App/RecordingHandoffBuilder.cs",
+        "windows/src/Pinpoint.App/VideoFile.cs",
+        "windows/src/Pinpoint.App/WhisperModel.cs",
+        "windows/src/Pinpoint.Core/RecordingHandoff.cs",
+        "windows/src/Pinpoint.Core/TranscriptModel.cs"
+      ],
+      "links": [
+        "screen-recording",
+        "library"
+      ]
+    },
+    {
+      "id": "markup-editor",
+      "name": "Markup Editor",
+      "area": "Markup & AI",
+      "say": "Lets you draw arrows, boxes, text, steps, blur and redactions on a capture and export the result.",
+      "files": [
+        "Sources/Pinpoint/EditorModel.swift",
+        "Sources/Pinpoint/EditorView.swift",
+        "Sources/Pinpoint/CanvasView.swift",
+        "Sources/PinpointCore/Annotation.swift",
+        "Sources/PinpointCore/Renderer.swift",
+        "Sources/PinpointCore/ZoomFit.swift",
+        "windows/src/Pinpoint.App/EditorModel.cs",
+        "windows/src/Pinpoint.App/CanvasView.cs",
+        "windows/src/Pinpoint.App/Rendering.cs",
+        "windows/src/Pinpoint.Core/Annotation.cs",
+        "windows/src/Pinpoint.Core/Geometry.cs"
+      ],
+      "links": [
+        "quick-styles",
+        "context-notes",
+        "ai-agent",
+        "sensitive-detection"
+      ]
+    },
+    {
+      "id": "quick-styles",
+      "name": "Quick Styles",
+      "area": "Markup & AI",
+      "say": "Applies a one-click style preset to selected markup.",
+      "files": [
+        "Sources/Pinpoint/QuickStyles.swift"
+      ],
+      "links": [
+        "markup-editor"
+      ]
+    },
+    {
+      "id": "context-notes",
+      "name": "Context Notes",
+      "area": "Markup & AI",
+      "say": "Asks for more context next to new markup, typed or dictated by voice.",
+      "files": [
+        "Sources/Pinpoint/NotePrompt.swift",
+        "Sources/Pinpoint/SpeechDictation.swift",
+        "Sources/Pinpoint/DictationSources.swift",
+        "windows/src/Pinpoint.App/SpeechDictation.cs",
+        "windows/src/Pinpoint.Core/NoteAnswer.cs"
+      ],
+      "links": [
+        "markup-editor",
+        "agent-handoff"
+      ]
+    },
+    {
+      "id": "sensitive-detection",
+      "name": "Text & Secret Finder",
+      "area": "Markup & AI",
+      "say": "Reads text in captures on-device and finds emails, keys, card numbers, faces and custom words to redact.",
+      "files": [
+        "Sources/PinpointCore/Analyzer.swift",
+        "Sources/PinpointCore/Sensitive.swift",
+        "windows/src/Pinpoint.Core/Analyzer.cs",
+        "windows/src/Pinpoint.Core/Sensitive.cs"
+      ],
+      "links": [
+        "markup-editor",
+        "auto-redact-copy",
+        "library"
+      ]
+    },
+    {
+      "id": "ai-agent",
+      "name": "AI Edit Agent",
+      "area": "Markup & AI",
+      "say": "Marks up a capture for you from a plain-language request.",
+      "files": [
+        "Sources/PinpointCore/Agent.swift",
+        "windows/src/Pinpoint.Core/Agent.cs"
+      ],
+      "links": [
+        "markup-editor",
+        "ai-providers"
+      ]
+    },
+    {
+      "id": "ai-naming-guides",
+      "name": "AI Naming & Guides",
+      "area": "Markup & AI",
+      "say": "Names and tags captures and writes step-by-step guides from them with AI.",
+      "files": [
+        "Sources/PinpointCore/Assistants.swift",
+        "windows/src/Pinpoint.Core/Assistants.cs"
+      ],
+      "links": [
+        "ai-providers",
+        "library"
+      ]
+    },
+    {
+      "id": "ai-providers",
+      "name": "AI Providers",
+      "area": "Markup & AI",
+      "say": "Connects to ChatGPT sign-in, API-key providers or a local Codex CLI.",
+      "files": [
+        "Sources/PinpointCore/LLM.swift",
+        "Sources/PinpointCore/ChatGPTPlan.swift",
+        "Sources/PinpointCore/CodexClient.swift",
+        "Sources/PinpointCore/JSONValue.swift",
+        "windows/src/Pinpoint.Core/LLM.cs",
+        "windows/src/Pinpoint.Core/ChatGPTPlan.cs",
+        "windows/src/Pinpoint.Core/CodexClient.cs",
+        "windows/src/Pinpoint.Core/Json.cs"
+      ],
+      "links": [
+        "ai-agent",
+        "ai-naming-guides",
+        "settings"
+      ]
+    },
+    {
+      "id": "agent-handoff",
+      "name": "Copy for Agent",
+      "area": "Markup & AI",
+      "say": "Turns a capture and its noted markup into text a coding agent or teammate can act on.",
+      "files": [
+        "Sources/PinpointCore/Handoff.swift",
+        "windows/src/Pinpoint.Core/Handoff.cs"
+      ],
+      "links": [
+        "context-notes",
+        "library"
+      ]
+    },
+    {
+      "id": "library",
+      "name": "Capture Library",
+      "area": "Library & App",
+      "say": "Keeps every capture and recording on your device to search, reopen, copy and share.",
+      "files": [
+        "Sources/Pinpoint/LibraryView.swift",
+        "Sources/PinpointCore/Library.swift",
+        "windows/src/Pinpoint.App/LibraryModel.cs",
+        "windows/src/Pinpoint.Core/Library.cs"
+      ],
+      "links": [
+        "main-window",
+        "markup-editor"
+      ]
+    },
+    {
+      "id": "main-window",
+      "name": "Main Window",
+      "area": "Library & App",
+      "say": "Shows the editor and recent captures in one window, plus opening imported images.",
+      "files": [
+        "Sources/Pinpoint/MainWindow.swift",
+        "windows/src/Pinpoint.App/MainWindow.cs",
+        "windows/src/Pinpoint.App/Ui.cs",
+        "windows/src/Pinpoint.App/AppController.Windows.cs"
+      ],
+      "links": [
+        "markup-editor",
+        "library"
+      ]
+    },
+    {
+      "id": "settings",
+      "name": "Settings",
+      "area": "Library & App",
+      "say": "Sets capture, copy, redaction, dictation, recording and AI preferences and keys.",
+      "files": [
+        "Sources/Pinpoint/SettingsView.swift",
+        "Sources/Pinpoint/AppSettings.swift",
+        "windows/src/Pinpoint.App/SettingsWindow.cs",
+        "windows/src/Pinpoint.App/AppSettings.cs",
+        "windows/src/Pinpoint.Core/Storage.cs"
+      ],
+      "links": [
+        "ai-providers",
+        "auto-redact-copy"
+      ]
+    },
+    {
+      "id": "windows-integration",
+      "name": "Start Menu & Updates",
+      "area": "Library & App",
+      "say": "On Windows, adds Pinpoint to the Start menu and sign-in, and says when a new version is out.",
+      "files": [
+        "windows/src/Pinpoint.App/WindowsIntegration.cs",
+        "windows/src/Pinpoint.App/Native.cs",
+        "windows/src/Pinpoint.Core/UpdateCheck.cs",
+        "windows/src/Pinpoint.App/AppController.Updates.cs"
+      ],
+      "links": [
+        "settings"
+      ]
+    }
+  ],
+  "hubs": [
+    "Sources/Pinpoint/main.swift",
+    "Sources/Pinpoint/AppDelegate.swift",
+    "windows/src/Pinpoint.App/Program.cs",
+    "windows/src/Pinpoint.App/AppController.cs"
+  ],
+  "ignore": [
+    "library/",
+    "assets/",
+    "dist/",
+    "build/",
+    ".build/"
+  ]
+}
