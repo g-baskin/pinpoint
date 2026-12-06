@@ -7,6 +7,10 @@ and versions go up by the size of the release: small changes add 1 to the last n
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-06
+
+Automatic copies of screenshots are now checked for sensitive details on your device first, and only a redacted image is copied. On macOS, the recent-captures strip at the bottom of the editor now opens and copies the capture you click, not an older one next to it.
+
 ### Security
 
 - On macOS and Windows, when auto-redact is on, Pinpoint checks screenshots for sensitive details on your device before copying them automatically. It copies only an image with solid black boxes that are part of the image, never the original. If it finds no match or can't prepare a redacted copy, it leaves the clipboard unchanged and opens the editor for review. On Windows, if face scanning is unavailable, Pinpoint does not copy the screenshot automatically, opens the editor for review, and keeps the original on your device. Pinpoint keeps the originals on your device and skips automatic AI naming for screenshots and imported images protected by this setting. Imported images are never copied automatically. The text scan can miss sensitive details even when it finds others, so review the image before sharing.
@@ -209,7 +213,8 @@ The first public release of Pinpoint: a native macOS screenshot and markup app w
 - ChatGPT sign-in no longer shares state unsafely between threads while it waits for the browser callback or refreshes a token.
 - Reading microphone names for built-in dictation no longer passes an unsafe pointer to CoreAudio.
 
-[Unreleased]: https://github.com/g-baskin/pinpoint/compare/v0.4.5...dev
+[Unreleased]: https://github.com/g-baskin/pinpoint/compare/v0.5.0...dev
+[0.5.0]: https://github.com/g-baskin/pinpoint/compare/v0.4.5...v0.5.0
 [0.4.5]: https://github.com/g-baskin/pinpoint/compare/v0.4.2...v0.4.5
 [0.4.2]: https://github.com/g-baskin/pinpoint/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/g-baskin/pinpoint/compare/v0.4.0...v0.4.1
